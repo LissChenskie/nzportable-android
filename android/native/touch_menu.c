@@ -4,7 +4,7 @@
 #include <string.h>
 #include <stdio.h>
 
-enum { M_NONE, M_PRESS, M_SCROLL, M_SLIDER, M_RAIL, M_BACK, M_SHEET_PRESS, M_SHEET_SCROLL, M_DEAD };
+enum { M_NONE, M_PRESS, M_SCROLL, M_SLIDER, M_RAIL, M_BACK, M_SHEET_PRESS, M_SHEET_SCROLL, M_DEAD, M_DIALOG };
 
 /* palette */
 #define BG 10, 10, 12
@@ -33,6 +33,36 @@ void tm_init(tm_state *s) {
     tm_set_screen(s, 1920, 1080, 12.f);
 }
 
+/* Rail and list areas of the current layout (see tm_layout). */
+static void apply_layout(tm_state *s) {
+    s->cat_h = mm(s, 10.5f);
+    if (s->layout == TM_LAYOUT_HUB) {
+        s->rail_w = 0;
+        s->hub_w = (int)clampf(88.f * s->ppmm, 0.40f * s->w, 0.55f * s->w);
+        s->title_h = mm(s, 7.5f);
+        s->info_h = 0;                  /* buttons act at once: no hint line, the height goes to the buttons */
+        s->list_x = s->pad * 2;
+        s->list_w = s->hub_w - s->pad * 3;
+        s->list_y = s->title_h;
+        s->list_h = maxi(1, s->h - s->title_h - s->info_h);
+        return;
+    }
+    /* The rail keeps every category on screen: shrink their height rather than scroll the rail. */
+    s->rail_w = (int)clampf(36.f * s->ppmm, 0.20f * s->w, 0.32f * s->w);
+    s->hub_w = 0;
+    s->info_h = mm(s, 12.f);
+    s->title_h = 0;                     /* the rail names the category: the list gets the height */
+    s->list_x = s->rail_w;
+    s->list_w = s->w - s->rail_w;
+    s->list_y = 0;
+    s->list_h = maxi(1, s->h - s->info_h);
+    const int entries = s->cat_count;
+    if (entries > 0) {
+        const int fit = (s->h - s->back_h) / entries;
+        if (fit < s->cat_h) s->cat_h = maxi(mm(s, 6.5f), fit);
+    }
+}
+
 void tm_set_screen(tm_state *s, int width, int height, float ppmm) {
     if (width < 16) width = 16;
     if (height < 16) height = 16;
@@ -42,9 +72,7 @@ void tm_set_screen(tm_state *s, int width, int height, float ppmm) {
     s->ppmm = ppmm;
     s->pad = mm(s, 2.5f);
     s->slop = mm(s, 3.0f);
-    s->rail_w = (int)clampf(36.f * ppmm, 0.20f * width, 0.32f * width);
     s->back_h = mm(s, 11.f);
-    s->title_h = 0;                     /* the rail already names the category: the list gets the height */
     s->sheet_title_h = mm(s, 8.f);
     s->info_h = mm(s, 12.f);
     s->row_h = mm(s, 10.f);
@@ -54,18 +82,57 @@ void tm_set_screen(tm_state *s, int width, int height, float ppmm) {
     s->text_main = tm_text_scale(ppmm, 3.2f);
     s->text_small = tm_text_scale(ppmm, 2.5f);
     s->text_title = tm_text_scale(ppmm, 4.0f);
-    /* The rail keeps every category on screen: shrink their height rather than scroll the rail. */
-    s->cat_h = mm(s, 10.5f);
-    s->list_x = s->rail_w;
-    s->list_w = width - s->rail_w;
-    s->list_y = s->title_h;
-    s->list_h = maxi(1, height - s->title_h - s->info_h);
-    if (s->cat_count > 0) {
-        const int fit = (height - s->back_h) / s->cat_count;
-        if (fit < s->cat_h) s->cat_h = maxi(mm(s, 6.5f), fit);
-    }
+    apply_layout(s);
     s->scroll_max = maxi(0, s->content_h - s->list_h);
     s->scroll = clampf(s->scroll, 0.f, s->scroll_max);
+}
+
+void tm_set_layout(tm_state *s, tm_layout layout, int transparent, const char *title) {
+    if (s->layout != layout) { s->scroll = s->velocity = 0.f; s->layout = layout; }
+    s->transparent = transparent;
+    snprintf(s->title, sizeof(s->title), "%s", title ? title : "");
+    apply_layout(s);
+}
+void tm_set_grid(tm_state *s, int columns) { s->grid_cols = columns < 0 ? 0 : columns; }
+void tm_set_rail_action(tm_state *s, int index, int is_action) { if (index >= 0 && index < TM_MAX_CATS) s->rail_action[index] = (unsigned char)(is_action != 0); }
+void tm_set_panel(tm_state *s, void (*panel)(void *, const tm_backend *, int, int, int, int), void *user) { s->panel = panel; s->panel_user = user; }
+void tm_set_measure(tm_state *s, int (*measure)(void *, const char *, int), void *user) { s->measure = measure; s->measure_user = user; }
+void tm_hub_panel_rect(const tm_state *s, int *x, int *y, int *w, int *h) { *x = s->hub_w + s->pad; *y = 0; *w = s->w - *x; *h = s->h; }
+
+static int measure_w(const tm_state *s, const char *text, int scale) {
+    return s->measure ? s->measure(s->measure_user, text, scale) : (int)strlen(text) * 7 * scale;
+}
+/* Number of lines a greedy word wrap needs (at least 1 for non-empty text). */
+int tm_wrap_count(const tm_state *s, const char *text, int scale, int width) {
+    int lines = 0;
+    const char *p = text;
+    while (*p) {
+        char line[256] = "";
+        int len = 0;
+        while (*p) {
+            char word[96];
+            int wl = 0;
+            while (p[wl] && p[wl] != ' ' && wl < 95) { word[wl] = p[wl]; wl++; }
+            word[wl] = 0;
+            char trial[360];
+            if (len + 1 + wl >= (int)sizeof(line)) break;
+            memcpy(trial, line, (size_t)len);
+            int pos = len;
+            if (len) trial[pos++] = ' ';
+            memcpy(trial + pos, word, (size_t)wl);
+            trial[pos + wl] = 0;
+            if (len && measure_w(s, trial, scale) > width) break;
+            memcpy(line, trial, (size_t)(pos + wl + 1));
+            len = pos + wl;
+            p += wl;
+            while (*p == ' ') p++;
+            if (!*p) break;
+        }
+        if (len == 0) break;
+        lines++;
+        if (lines >= 40) break;
+    }
+    return lines;
 }
 
 void tm_set_categories(tm_state *s, const char *const *names, int count, int current) {
@@ -94,19 +161,58 @@ tm_item *tm_add_item(tm_state *s, tm_kind kind, int id, const char *label, const
     it->id = id;
     it->enabled = 1;
     it->choice_current = -1;
+    it->image = -1;
     snprintf(it->label, sizeof(it->label), "%s", label ? label : "");
     snprintf(it->hint, sizeof(it->hint), "%s", hint ? hint : "");
     return it;
 }
 
+#define TM_TEXT_MAX_LINES 12
 void tm_end_items(tm_state *s) {
-    int y = s->pad / 2;
+    const int hub = s->layout == TM_LAYOUT_HUB;
+    const int gap = mm(s, hub ? 1.2f : 1.5f);
+    int buttons = 0;
+    for (int i = 0; i < s->item_count; i++) if (s->items[i].kind == TM_BUTTON) buttons++;
+    /* A hub fits its buttons on the screen: they share the height (8 to 13 mm each) before anything scrolls. */
+    int hub_btn = mm(s, 12.f) + gap;
+    if (hub && buttons > 0) hub_btn = (int)clampf((float)(s->list_h - 2 * s->pad) / (float)buttons, (float)(mm(s, 8.0f) + gap), (float)(mm(s, 13.f) + gap));
+    const int cols = s->grid_cols > 0 ? s->grid_cols : 1;
+    const int cw = (s->list_w - (cols + 1) * s->pad) / cols;
+    s->card_h = cw * 9 / 16 + mm(s, 9.f);
+    int y = s->pad / 2, col = 0, row_y = 0;
     for (int i = 0; i < s->item_count; i++) {
-        const tm_kind k = s->items[i].kind;
+        const tm_item *it = &s->items[i];
+        const tm_kind k = it->kind;
+        if (k == TM_CARD && s->grid_cols > 0) {
+            if (col == 0) row_y = y;
+            s->item_x[i] = s->list_x + s->pad + col * (cw + s->pad);
+            s->item_w[i] = cw;
+            s->item_y[i] = row_y;
+            s->item_h[i] = s->card_h;
+            if (++col == cols) { y = row_y + s->card_h + s->pad; col = 0; }
+            continue;
+        }
+        if (col != 0) { y = row_y + s->card_h + s->pad; col = 0; }          /* finish a part-filled grid row */
+        s->item_x[i] = s->list_x;
+        s->item_w[i] = s->list_w;
         s->item_y[i] = y;
-        s->item_h[i] = k == TM_HEADER ? s->header_h : k == TM_SLIDER ? s->slider_h : s->row_h;
+        switch (k) {
+            case TM_HEADER: s->item_h[i] = s->header_h; break;
+            case TM_SLIDER: s->item_h[i] = s->slider_h; break;
+            case TM_BUTTON: s->item_h[i] = hub ? hub_btn : mm(s, 12.f) + gap; break;
+            case TM_CARD: s->item_h[i] = cw * 9 / 16 + mm(s, 9.f); break;
+            case TM_TEXT: {
+                int lines = tm_wrap_count(s, it->label, s->text_small, s->list_w - 4 * s->pad);
+                if (lines < 1) lines = 1;
+                if (lines > TM_TEXT_MAX_LINES) lines = TM_TEXT_MAX_LINES;
+                s->item_h[i] = lines * (8 * s->text_small + mm(s, 1.f)) + 2 * s->pad;
+                break;
+            }
+            default: s->item_h[i] = s->row_h; break;
+        }
         y += s->item_h[i];
     }
+    if (col != 0) y = row_y + s->card_h + s->pad;
     s->content_h = y + s->pad;
     s->scroll_max = maxi(0, s->content_h - s->list_h);
     s->scroll = clampf(s->scroll, 0.f, s->scroll_max);
@@ -117,9 +223,9 @@ void tm_end_items(tm_state *s) {
 /* ---------- geometry ---------- */
 
 void tm_item_rect(const tm_state *s, int i, int *x, int *y, int *w, int *h) {
-    *x = s->list_x;
+    *x = s->item_x[i];
     *y = s->list_y + s->item_y[i] - (int)s->scroll;
-    *w = s->list_w;
+    *w = s->item_w[i];
     *h = s->item_h[i];
 }
 void tm_back_rect(const tm_state *s, int *x, int *y, int *w, int *h) { *x = 0; *y = 0; *w = s->rail_w; *h = s->back_h; }
@@ -208,12 +314,12 @@ static int item_at(const tm_state *s, float x, float y) {
     if (!in_rect(x, y, s->list_x, s->list_y, s->list_w, s->list_h)) return -1;
     for (int i = 0; i < s->item_count; i++) {
         const int top = s->list_y + s->item_y[i] - (int)s->scroll;
-        if (y >= top && y < top + s->item_h[i]) return i;
+        if (y >= top && y < top + s->item_h[i] && x >= s->item_x[i] && x < s->item_x[i] + s->item_w[i]) return i;
     }
     return -1;
 }
 
-static int is_interactive(const tm_item *it) { return it->kind != TM_HEADER && it->kind != TM_INFO; }
+static int is_interactive(const tm_item *it) { return it->kind != TM_HEADER && it->kind != TM_INFO && it->kind != TM_TEXT; }
 
 static float slider_value(const tm_state *s, int i, float x) {
     const tm_item *it = &s->items[i];
@@ -225,12 +331,75 @@ static float slider_value(const tm_state *s, int i, float x) {
     return clampf(v, it->vmin, it->vmax);
 }
 
+/* The confirm dialog: centred over everything, title, message, one or two big buttons. */
+typedef struct { int x, y, w, h, title_h, msg_y, lines, btn_y, btn_h, btn_w, cancel_x, ok_x, ok_w; } dlg_geo;
+static dlg_geo dialog_geometry(const tm_state *s) {
+    dlg_geo g;
+    g.w = (int)clampf(0.6f * s->w, mm(s, 70.f), mm(s, 120.f));
+    if (g.w > s->w - 2 * s->pad) g.w = s->w - 2 * s->pad;
+    g.title_h = mm(s, 10.f);
+    g.lines = s->dialog_message[0] ? tm_wrap_count(s, s->dialog_message, s->text_small, g.w - 4 * s->pad) : 0;
+    if (g.lines > 6) g.lines = 6;
+    g.btn_h = mm(s, 12.f);
+    const int msg_h = g.lines * (8 * s->text_small + mm(s, 1.f));
+    g.h = g.title_h + (g.lines ? msg_h + s->pad : 0) + s->pad + g.btn_h + s->pad;
+    g.x = (s->w - g.w) / 2;
+    g.y = (s->h - g.h) / 2;
+    g.msg_y = g.y + g.title_h;
+    g.btn_y = g.y + g.h - s->pad - g.btn_h;
+    if (s->dialog_cancel[0]) {
+        g.btn_w = (g.w - 3 * s->pad) / 2;
+        g.cancel_x = g.x + s->pad;
+        g.ok_x = g.x + 2 * s->pad + g.btn_w;
+        g.ok_w = g.btn_w;
+    } else {                                         /* one button: the whole width */
+        g.btn_w = 0;
+        g.cancel_x = g.x;
+        g.ok_x = g.x + s->pad;
+        g.ok_w = g.w - 2 * s->pad;
+    }
+    return g;
+}
+void tm_dialog_open(tm_state *s, const char *title, const char *message, const char *ok, const char *cancel, int danger) {
+    snprintf(s->dialog_title, sizeof(s->dialog_title), "%s", title ? title : "");
+    snprintf(s->dialog_message, sizeof(s->dialog_message), "%s", message ? message : "");
+    snprintf(s->dialog_ok, sizeof(s->dialog_ok), "%s", ok && ok[0] ? ok : "OK");
+    snprintf(s->dialog_cancel, sizeof(s->dialog_cancel), "%s", cancel ? cancel : "");
+    s->dialog_danger = danger;
+    s->dialog_open = 1;
+    s->sheet_item = -1;
+    s->mode = M_DEAD;
+    s->pressed = -1;
+}
+int tm_dialog_is_open(const tm_state *s) { return s->dialog_open; }
+void tm_dialog_button_rect(const tm_state *s, int which, int *x, int *y, int *w, int *h) {
+    const dlg_geo g = dialog_geometry(s);
+    if (which == 0 && !s->dialog_cancel[0]) { *x = *y = *w = *h = 0; return; }
+    *x = which ? g.ok_x : g.cancel_x;
+    *w = which ? g.ok_w : g.btn_w;
+    *y = g.btn_y;
+    *h = g.btn_h;
+}
+static int dialog_button_at(const tm_state *s, float x, float y) {
+    for (int b = 0; b < 2; b++) {
+        int bx, by, bw, bh;
+        tm_dialog_button_rect(s, b, &bx, &by, &bw, &bh);
+        if (bw > 0 && in_rect(x, y, bx, by, bw, bh)) return b;
+    }
+    return -1;
+}
+
 void tm_toast(tm_state *s, const char *text, double t) {
     snprintf(s->toast, sizeof(s->toast), "%s", text);
     s->toast_until = t + 2.6;
 }
 
 int tm_back(tm_state *s) {
+    if (s->dialog_open) {
+        s->dialog_open = 0;
+        s->mode = M_DEAD;
+        return 1;
+    }
     if (s->sheet_item >= 0) {
         s->sheet_item = -1;
         s->mode = M_DEAD;
@@ -257,6 +426,13 @@ int tm_touch(tm_state *s, tm_phase phase, float x, float y, double t, tm_event *
     if (phase == TM_DOWN) {
         s->pressed = -1;
         s->mode = M_NONE;
+        if (s->dialog_open) {                              /* modal: nothing else gets the touch */
+            const dlg_geo g = dialog_geometry(s);
+            s->mode = M_DIALOG;
+            s->pressed = dialog_button_at(s, x, y);
+            if (s->pressed < 0 && !in_rect(x, y, g.x, g.y, g.w, g.h)) s->pressed = -2;   /* outside: cancels on release */
+            return 0;
+        }
         begin_scroll_estimate(s, x, y, t);
         s->ignore_tap = fabsf(s->velocity) > 40.f;      /* a touch that catches a fling is not a tap */
         s->velocity = 0.f;
@@ -294,6 +470,7 @@ int tm_touch(tm_state *s, tm_phase phase, float x, float y, double t, tm_event *
     }
 
     if (phase == TM_MOVE) {
+        if (s->mode == M_DIALOG) return 0;
         if (s->mode == M_SLIDER) {
             const float v = slider_value(s, s->pressed, x);
             if (v != s->slider_last) {
@@ -340,6 +517,16 @@ int tm_touch(tm_state *s, tm_phase phase, float x, float y, double t, tm_event *
         return 0;
     }
     if (phase == TM_CANCEL) return 0;
+    if (mode == M_DIALOG) {
+        if (pressed == -2) { s->dialog_open = 0; ev->kind = TM_EV_DIALOG; ev->choice = 0; return 1; }   /* a tap outside cancels */
+        if (pressed >= 0 && dialog_button_at(s, x, y) == pressed) {
+            s->dialog_open = 0;
+            ev->kind = TM_EV_DIALOG;
+            ev->choice = pressed;
+            return 1;
+        }
+        return 0;
+    }
     if (mode == M_SLIDER) {
         ev->kind = TM_EV_SLIDER;
         ev->item = pressed;
@@ -354,6 +541,7 @@ int tm_touch(tm_state *s, tm_phase phase, float x, float y, double t, tm_event *
     if (mode == M_RAIL) {
         const int c = x < s->rail_w ? (int)((y - s->back_h) / s->cat_h) : -1;
         if (c == pressed && y >= s->back_h) {
+            if (s->rail_action[c]) { ev->kind = TM_EV_RAIL_ACTION; ev->item = c; return 1; }   /* RANDOM and the like: not a category */
             if (c != s->cat_current) {
                 tm_select_category(s, c);
                 ev->kind = TM_EV_CATEGORY;
@@ -390,7 +578,8 @@ int tm_touch(tm_state *s, tm_phase phase, float x, float y, double t, tm_event *
         ev->item = pressed;
         switch (it->kind) {
             case TM_SWITCH: ev->kind = TM_EV_SWITCH; ev->value = it->value > 0.5f ? 0.f : 1.f; return 1;
-            case TM_ACTION: ev->kind = TM_EV_ACTION; return 1;
+            case TM_ACTION: case TM_BUTTON: ev->kind = TM_EV_ACTION; return 1;
+            case TM_CARD: ev->kind = TM_EV_CARD; return 1;
             case TM_CHOICE:
                 if (it->choice_count > 0) open_sheet(s, pressed);
                 return 0;
@@ -500,6 +689,56 @@ static void draw_row(const tm_state *s, const tm_backend *b, const clip_t *clip,
         text_c(b, clip, x + pad, y + (h - 8 * s->text_small) / 2 + s->pad / 2, up, s->text_small, ACCENT, 255);
         return;
     }
+    if (it->kind == TM_TEXT) {                           /* a paragraph */
+        char lines[12][208];
+        const int n = wrap_text(b, it->label, s->text_small, w - 4 * s->pad, 12, lines);
+        const int line_h = 8 * s->text_small + mm(s, 1.f);
+        for (int k = 0; k < n; k++) text_c(b, clip, x + 2 * s->pad, y + s->pad + k * line_h, lines[k], s->text_small, 205, 205, 212, 255);
+        return;
+    }
+    if (it->kind == TM_BUTTON) {                         /* a big button */
+        const int hub = s->layout == TM_LAYOUT_HUB, gap = mm(s, hub ? 1.2f : 1.5f);
+        const int bx = x + (hub ? 0 : pad), bw = w - (hub ? 0 : 2 * pad), by = y + gap / 2, bh = h - gap;
+        int r = 40, g = 40, bl = 48;
+        if (it->style == TM_STYLE_PRIMARY) { r = 128; g = 32; bl = 36; }
+        else if (it->style == TM_STYLE_DANGER) { r = 112; g = 28; bl = 28; }
+        if (dim) { r = 28; g = 28; bl = 32; }
+        else if (pressed) { r += 30; g += 30; bl += 30; }
+        fill_c(b, clip, bx, by, bw, bh, r, g, bl, 255);
+        if (it->style == TM_STYLE_PRIMARY && !dim) fill_c(b, clip, bx, by, mm(s, 1.4f), bh, ACCENT, 255);
+        char value[48] = "";
+        int vw = 0;
+        if (it->value_text[0]) {
+            fit_text(b, it->value_text, s->text_small, bw / 3, value, sizeof(value));
+            vw = b->text_width(b->user, value, s->text_small);
+            text_c(b, clip, bx + bw - mm(s, 3.f) - vw, by + (bh - 8 * s->text_small) / 2, value, s->text_small, dim ? 90 : 214, dim ? 90 : 120, dim ? 90 : 120, 255);
+        }
+        char label[64];
+        fit_text(b, it->label, s->text_main, bw - mm(s, 8.f) - vw, label, sizeof(label));
+        text_c(b, clip, bx + mm(s, 4.f), by + (bh - text_h) / 2, label, s->text_main, dim ? 100 : 245, dim ? 100 : 245, dim ? 106 : 245, 255);
+        return;
+    }
+    if (it->kind == TM_CARD) {                           /* a picture with a title */
+        const int img_h = w * 9 / 16, edge = maxi(2, mm(s, 0.5f));
+        fill_c(b, clip, x, y, w, h, PANEL, 255);
+        if (b->pic && it->image >= 0 && y >= clip->y0 && y + img_h <= clip->y1) b->pic(b->user, it->image, x, y, w, img_h);
+        else fill_c(b, clip, x, y, w, img_h, 30, 30, 38, 255);
+        if (it->badge[0]) {
+            const int bw = b->text_width(b->user, it->badge, s->text_small) + mm(s, 2.4f), bh = 8 * s->text_small + mm(s, 1.6f);
+            fill_c(b, clip, x + mm(s, 1.f), y + mm(s, 1.f), bw, bh, 0, 0, 0, 175);
+            text_c(b, clip, x + mm(s, 2.2f), y + mm(s, 1.8f), it->badge, s->text_small, 235, 90, 90, 255);
+        }
+        char title[64];
+        const int title_scale = w < mm(s, 45.f) ? s->text_small : s->text_main;       /* narrow cards (three to a row) use the small size */
+        fit_text(b, it->label, title_scale, w - mm(s, 5.f), title, sizeof(title));
+        text_c(b, clip, x + mm(s, 2.5f), y + img_h + (h - img_h - 8 * title_scale) / 2, title, title_scale, dim ? 100 : 245, dim ? 100 : 245, dim ? 106 : 245, 255);
+        if (dim) fill_c(b, clip, x, y, w, h, 0, 0, 0, 140);
+        if (pressed) {
+            fill_c(b, clip, x, y, w, edge, ACCENT, 255); fill_c(b, clip, x, y + h - edge, w, edge, ACCENT, 255);
+            fill_c(b, clip, x, y, edge, h, ACCENT, 255); fill_c(b, clip, x + w - edge, y, edge, h, ACCENT, 255);
+        }
+        return;
+    }
     if (pressed) fill_c(b, clip, x, y, w, h, ROW_PRESSED, 255);
     fill_c(b, clip, x + pad, y + h - 1, w - 2 * pad, 1, LINE, 255);   /* separator */
 
@@ -579,9 +818,56 @@ static void draw_sheet(const tm_state *s, const tm_backend *b) {
     }
 }
 
+static void draw_dialog(const tm_state *s, const tm_backend *b) {
+    const clip_t all = {0, 0, s->w, s->h};
+    const dlg_geo g = dialog_geometry(s);
+    const int edge = maxi(2, mm(s, 0.4f));
+    fill_c(b, &all, 0, 0, s->w, s->h, 0, 0, 0, 185);
+    if (s->dialog_danger) fill_c(b, &all, g.x - edge, g.y - edge, g.w + 2 * edge, g.h + 2 * edge, 200, 40, 40, 255);
+    else fill_c(b, &all, g.x - edge, g.y - edge, g.w + 2 * edge, g.h + 2 * edge, ACCENT, 255);
+    fill_c(b, &all, g.x, g.y, g.w, g.h, PANEL, 255);
+    char title[64];
+    fit_text(b, s->dialog_title, s->text_main, g.w - 4 * s->pad, title, sizeof(title));
+    text_c(b, &all, g.x + 2 * s->pad, g.y + (g.title_h - 8 * s->text_main) / 2, title, s->text_main, TEXT, 255);
+    if (g.lines) {
+        char lines[6][208];
+        const int n = wrap_text(b, s->dialog_message, s->text_small, g.w - 4 * s->pad, 6, lines);
+        const int line_h = 8 * s->text_small + mm(s, 1.f);
+        for (int k = 0; k < n; k++) text_c(b, &all, g.x + 2 * s->pad, g.msg_y + k * line_h, lines[k], s->text_small, 205, 205, 212, 255);
+    }
+    for (int which = 0; which < 2; which++) {
+        int bx, by, bw, bh;
+        tm_dialog_button_rect(s, which, &bx, &by, &bw, &bh);
+        if (bw <= 0) continue;
+        const int press = s->mode == M_DIALOG && s->pressed == which;
+        int r = 48, gg = 48, bl = 58;
+        if (which == 1) { r = s->dialog_danger ? 170 : 150; gg = s->dialog_danger ? 34 : 36; bl = s->dialog_danger ? 34 : 40; }
+        if (press) { r += 30; gg += 30; bl += 30; }
+        fill_c(b, &all, bx, by, bw, bh, r, gg, bl, 255);
+        const char *label = which ? s->dialog_ok : s->dialog_cancel;
+        char fitted[32];
+        fit_text(b, label, s->text_main, bw - mm(s, 3.f), fitted, sizeof(fitted));
+        const int lw = b->text_width(b->user, fitted, s->text_main);
+        text_c(b, &all, bx + (bw - lw) / 2, by + (bh - 8 * s->text_main) / 2, fitted, s->text_main, 245, 245, 245, 255);
+    }
+}
+
 void tm_draw(const tm_state *s, const tm_backend *b) {
     const clip_t all = {0, 0, s->w, s->h};
-    fill_c(b, &all, 0, 0, s->w, s->h, BG, 255);
+    const int hub = s->layout == TM_LAYOUT_HUB;
+    if (!s->transparent) fill_c(b, &all, 0, 0, s->w, s->h, BG, 255);
+    /* the column the list, info line and toast live in */
+    const int col_x = hub ? 0 : s->list_x, col_w = hub ? s->hub_w : s->list_w;
+    if (hub) {
+        fill_c(b, &all, 0, 0, s->hub_w, s->h, PANEL, s->transparent ? 228 : 255);
+        fill_c(b, &all, s->hub_w - 2, 0, 2, s->h, ACCENT, 255);
+        if (s->title[0]) text_c(b, &all, s->list_x, (s->title_h - 8 * s->text_title) / 2 + mm(s, 1.f), s->title, s->text_title, TEXT, 255);
+        if (s->panel) {
+            int px, py, pw, ph;
+            tm_hub_panel_rect(s, &px, &py, &pw, &ph);
+            s->panel(s->panel_user, b, px, py, pw, ph);
+        }
+    }
 
     /* list */
     const clip_t list = {s->list_x, s->list_y, s->list_x + s->list_w, s->list_y + s->list_h};
@@ -590,7 +876,7 @@ void tm_draw(const tm_state *s, const tm_backend *b) {
         const float vis = (float)s->list_h / (float)s->content_h;
         const int th = maxi(mm(s, 6.f), (int)(s->list_h * vis));
         const int ty = s->list_y + (int)((s->list_h - th) * (s->scroll / s->scroll_max));
-        fill_c(b, &list, s->w - mm(s, 1.6f), ty, mm(s, 0.9f), th, 110, 110, 120, 255);
+        fill_c(b, &list, (hub ? s->hub_w : s->w) - mm(s, 1.6f), ty, mm(s, 0.9f), th, 110, 110, 120, 255);
     }
 
     /* title bar (none by default: the rail names the category) */
@@ -603,17 +889,20 @@ void tm_draw(const tm_state *s, const tm_backend *b) {
 
     /* info line: the hint of the row that was touched last */
     const int iy = s->h - s->info_h;
-    fill_c(b, &all, s->list_x, iy, s->list_w, s->info_h, PANEL, 255);
-    fill_c(b, &all, s->list_x, iy, s->list_w, 1, LINE, 255);
-    if (s->focus >= 0 && s->focus < s->item_count && s->items[s->focus].hint[0]) {
+    if (s->info_h > 0) {
+    fill_c(b, &all, col_x, iy, col_w, s->info_h, PANEL, hub && s->transparent ? 228 : 255);
+    fill_c(b, &all, col_x, iy, col_w, 1, LINE, 255);
+    }
+    if (s->info_h > 0 && s->focus >= 0 && s->focus < s->item_count && s->items[s->focus].hint[0]) {
         char lines[3][208];
         const int line_h = 8 * s->text_small + mm(s, 0.8f);
         const int max_lines = maxi(1, mini(3, (s->info_h - s->pad) / line_h));
-        const int n = wrap_text(b, s->items[s->focus].hint, s->text_small, s->list_w - 4 * s->pad, max_lines, lines);
-        for (int k = 0; k < n; k++) text_c(b, &all, s->list_x + 2 * s->pad, iy + s->pad / 2 + k * line_h, lines[k], s->text_small, DIM, 255);
+        const int n = wrap_text(b, s->items[s->focus].hint, s->text_small, col_w - 4 * s->pad, max_lines, lines);
+        for (int k = 0; k < n; k++) text_c(b, &all, col_x + 2 * s->pad, iy + s->pad / 2 + k * line_h, lines[k], s->text_small, DIM, 255);
     }
 
-    /* rail */
+    /* rail (only in the rail layout) */
+    if (!hub) {
     fill_c(b, &all, 0, 0, s->rail_w, s->h, PANEL, 255);
     fill_c(b, &all, s->rail_w - 1, 0, 1, s->h, LINE, 255);
     const int back_on = s->mode == M_BACK;
@@ -633,17 +922,19 @@ void tm_draw(const tm_state *s, const tm_backend *b) {
         fit_text(b, s->cat_name[i], s->text_main, w - s->pad * 3, name, sizeof(name));
         text_c(b, &all, x + s->pad * 2, y + (h - 8 * s->text_main) / 2, name, s->text_main, cur ? 255 : 200, cur ? 255 : 200, cur ? 255 : 205, 255);
     }
+    }
 
     /* toast */
     if (s->toast[0]) {
         char msg[96];
-        fit_text(b, s->toast, s->text_small, s->list_w - 8 * s->pad, msg, sizeof(msg));
+        fit_text(b, s->toast, s->text_small, col_w - 8 * s->pad, msg, sizeof(msg));
         const int tw = b->text_width(b->user, msg, s->text_small), bw = tw + 4 * s->pad, bh = 8 * s->text_small + 2 * s->pad;
-        const int bx = s->list_x + (s->list_w - bw) / 2, by = iy - bh - s->pad;
+        const int bx = col_x + (col_w - bw) / 2, by = iy - bh - s->pad;
         fill_c(b, &all, bx, by, bw, bh, 50, 50, 58, 255);
         fill_c(b, &all, bx, by, bw, 2, ACCENT, 255);
         text_c(b, &all, bx + 2 * s->pad, by + s->pad, msg, s->text_small, TEXT, 255);
     }
 
     if (s->sheet_item >= 0) draw_sheet(s, b);
+    if (s->dialog_open) draw_dialog(s, b);
 }

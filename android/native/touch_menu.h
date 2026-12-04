@@ -9,11 +9,22 @@
  * game's cvars and applies the events. No game or GL/Vulkan dependency, so tests/test_touch_menu.c runs it on the host and can
  * render every state to a picture. */
 
-#define TM_MAX_ITEMS 40
+#define TM_MAX_ITEMS 288                /* up to 256 user maps plus headers and buttons */
 #define TM_MAX_CATS 8
 #define TM_MAX_CHOICES 16
 
-typedef enum { TM_HEADER, TM_SWITCH, TM_CHOICE, TM_SLIDER, TM_ACTION, TM_INFO } tm_kind;
+typedef enum {
+    TM_HEADER, TM_SWITCH, TM_CHOICE, TM_SLIDER, TM_ACTION, TM_INFO,
+    TM_BUTTON,   /* a big button: in a hub the main way to act; style 0 normal, 1 primary, 2 danger */
+    TM_TEXT,     /* a paragraph, wrapped to the width, not interactive */
+    TM_CARD      /* a picture with a title (a map); laid out in a grid when grid_cols > 0 */
+} tm_kind;
+/* RAIL: category rail on the left, one scrolling list on the right (settings, lists, maps).
+ * HUB: a column of big buttons on the left and a free area on the right for the engine's art or an info panel. */
+typedef enum { TM_LAYOUT_RAIL, TM_LAYOUT_HUB } tm_layout;
+#define TM_STYLE_NORMAL 0
+#define TM_STYLE_PRIMARY 1
+#define TM_STYLE_DANGER 2
 
 typedef struct {
     tm_kind kind;
@@ -26,9 +37,17 @@ typedef struct {
     int choice_count, choice_current;
     char choice_label[TM_MAX_CHOICES][32];
     unsigned char choice_enabled[TM_MAX_CHOICES];
+    int image;                      /* TM_CARD: the engine's image id, < 0 none */
+    char badge[24];                 /* TM_CARD: a small label on the picture */
+    int style;                      /* TM_BUTTON */
 } tm_item;
 
-typedef enum { TM_EV_NONE, TM_EV_BACK, TM_EV_CATEGORY, TM_EV_SWITCH, TM_EV_SLIDER, TM_EV_PICK, TM_EV_ACTION, TM_EV_DISABLED } tm_event_kind;
+typedef enum {
+    TM_EV_NONE, TM_EV_BACK, TM_EV_CATEGORY, TM_EV_SWITCH, TM_EV_SLIDER, TM_EV_PICK, TM_EV_ACTION, TM_EV_DISABLED,
+    TM_EV_CARD,         /* a card was tapped (item) */
+    TM_EV_RAIL_ACTION,  /* a rail entry marked as an action was tapped (item = its index) */
+    TM_EV_DIALOG        /* the dialog closed: choice 1 = the confirm button, 0 = cancel */
+} tm_event_kind;
 
 typedef struct {
     tm_event_kind kind;
@@ -45,6 +64,7 @@ typedef struct {
     void (*fill)(void *user, int x, int y, int w, int h, int r, int g, int b, int a);
     void (*text)(void *user, int x, int y, const char *s, int scale, int r, int g, int b, int a);
     int (*text_width)(void *user, const char *s, int scale);
+    void (*pic)(void *user, int image, int x, int y, int w, int h);   /* optional: NULL draws a placeholder */
 } tm_backend;
 
 typedef struct {
@@ -59,8 +79,22 @@ typedef struct {
     char cat_name[TM_MAX_CATS][24];
     int item_count;
     tm_item items[TM_MAX_ITEMS];
-    int item_y[TM_MAX_ITEMS], item_h[TM_MAX_ITEMS];
+    int item_x[TM_MAX_ITEMS], item_y[TM_MAX_ITEMS], item_w[TM_MAX_ITEMS], item_h[TM_MAX_ITEMS];
     int content_h;
+
+    tm_layout layout;
+    int transparent;                /* the engine's background shows through (hub over the main menu art) */
+    char title[48];                 /* hub: heading above the buttons */
+    int hub_w;                      /* hub: width of the button column */
+    int grid_cols, card_h;          /* cards flow into this many columns when grid_cols > 0 */
+    unsigned char rail_action[TM_MAX_CATS];
+    void (*panel)(void *user, const tm_backend *b, int x, int y, int w, int h);   /* hub: draws the free area */
+    void *panel_user;
+    int (*measure)(void *user, const char *s, int scale);                         /* text width for wrapping; NULL: estimate */
+    void *measure_user;
+
+    int dialog_open, dialog_danger;
+    char dialog_title[48], dialog_message[200], dialog_ok[24], dialog_cancel[24];
 
     float scroll, scroll_max, velocity;
     double now;
@@ -81,6 +115,18 @@ typedef struct {
 
 void tm_init(tm_state *s);
 void tm_set_screen(tm_state *s, int width, int height, float pixels_per_mm);
+/* Layout and screen-wide options; call before tm_end_items. Resets the scroll when the layout changes. */
+void tm_set_layout(tm_state *s, tm_layout layout, int transparent, const char *title);
+void tm_set_grid(tm_state *s, int columns);
+void tm_set_rail_action(tm_state *s, int index, int is_action);
+void tm_set_panel(tm_state *s, void (*panel)(void *, const tm_backend *, int, int, int, int), void *user);
+void tm_set_measure(tm_state *s, int (*measure)(void *, const char *, int), void *user);
+/* A modal question with two buttons; the answer arrives as TM_EV_DIALOG. Back cancels it. */
+void tm_dialog_open(tm_state *s, const char *title, const char *message, const char *ok, const char *cancel, int danger);
+int tm_dialog_is_open(const tm_state *s);
+void tm_dialog_button_rect(const tm_state *s, int which, int *x, int *y, int *w, int *h);   /* 0 cancel, 1 confirm */
+void tm_hub_panel_rect(const tm_state *s, int *x, int *y, int *w, int *h);
+int tm_wrap_count(const tm_state *s, const char *text, int scale, int width);
 void tm_set_categories(tm_state *s, const char *const *names, int count, int current);
 
 /* Rebuild the item list every frame (cheap); scroll, gesture and sheet state live in the state, not in the items. */

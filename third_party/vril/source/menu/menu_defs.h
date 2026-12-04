@@ -277,6 +277,11 @@ void Menu_TouchSettings_Open (int category);
 void Menu_TouchSettings_Draw (void);
 int Menu_TouchSettings_Finger (int phase, float nx, float ny);
 int Menu_TouchSettings_Key (int key);
+/* Android touch screens for the other menus (menu_touch_screens.c) */
+int Menu_TouchScreens_Handles (int state);
+void Menu_TouchScreens_Draw (void);
+int Menu_TouchScreens_Finger (int phase, float nx, float ny);
+int Menu_TouchScreens_Key (int key);
 void Menu_UnbindCommand (char *command);
 void Menu_WaitForKeybind (int key);
 

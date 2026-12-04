@@ -428,7 +428,7 @@ void Menu_KeyInput (int key)
 	}
 
 #ifdef PLATFORM_ANDROID
-	if (Menu_TouchSettings_Key (key))
+	if (Menu_TouchSettings_Key (key) || Menu_TouchScreens_Key (key))
 		return;
 #endif
 

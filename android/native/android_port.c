@@ -398,6 +398,8 @@ static void touch(const SDL_TouchFingerEvent *event){
             }
             /* The settings screen is a touch screen of its own: it gets the raw finger. */
             if(m_state==m_configuration){f->role=-6;Menu_TouchSettings_Finger(0,event->x,event->y);return;}
+            /* The other menus (main, pause, maps, lobby...) are touch screens as well. */
+            if(Menu_TouchScreens_Handles(m_state)){f->role=-8;Menu_TouchScreens_Finger(0,event->x,event->y);return;}
             /* Every other menu: touching only highlights; the button fires when the finger is released on it, so a
              * wrong touch can be slid away from. Sliders (consumed by MouseButton) still follow the finger. */
             f->role=-3;Menu_MouseMove(event->x*vid.width,event->y*vid.height);
@@ -415,6 +417,7 @@ static void touch(const SDL_TouchFingerEvent *event){
         if(f->role==-1){move_x=move_y=0;Android_UpdateSprint();}
         if(f->role==-3)Menu_MouseButton(event->x*vid.width,event->y*vid.height,false);
         if(f->role==-6)Menu_TouchSettings_Finger(2,event->x,event->y);
+        if(f->role==-8)Menu_TouchScreens_Finger(2,event->x,event->y);
         if(f->role==-7){
             /* released near where it went down, still on the highlighted button: that is a tap */
             const float dx=event->x-menu_touch_start_x[f-fingers],dy=event->y-menu_touch_start_y[f-fingers];
@@ -432,6 +435,7 @@ static void touch(const SDL_TouchFingerEvent *event){
         f->active=0;return;
     }
     if(f->role==-6){Menu_TouchSettings_Finger(1,event->x,event->y);}
+    else if(f->role==-8){Menu_TouchScreens_Finger(1,event->x,event->y);}
     else if(f->role==-3 || f->role==-5 || f->role==-7){Menu_MouseMove(event->x*vid.width,event->y*vid.height);}
     else if(key_dest==key_game){
         if(f->role==-1)update_move(event->x,event->y);

@@ -53,6 +53,16 @@ void Menu_Maps_Scroll(int direction){
 #endif
 }
 
+#ifdef PLATFORM_ANDROID
+/* The touch map screen picks by index instead of by cursor position. */
+void Menu_StockMaps_PickIndex (int index)
+{
+    Map_SetDefaultValues();
+    current_selected_bsp = stock_maps[index].bsp_name;
+    Menu_Lobby_Set();
+}
+#endif
+
 void Menu_StockMaps_SetMap (void)
 {
     Map_SetDefaultValues();

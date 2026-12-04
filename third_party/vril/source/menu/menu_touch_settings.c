@@ -51,7 +51,8 @@ static int pending_category = -1;
 static void backend_fill(void *user, int x, int y, int w, int h, int r, int g, int b, int a) { (void)user; Draw_FillByColor(x, y, w, h, r, g, b, a); }
 static void backend_text(void *user, int x, int y, const char *s, int scale, int r, int g, int b, int a) { (void)user; Draw_ColoredString(x, y, (char *)s, r, g, b, a, (float)scale); }
 static int backend_width(void *user, const char *s, int scale) { (void)user; return getTextWidth((char *)s, (float)scale); }
-static const tm_backend backend = {NULL, backend_fill, backend_text, backend_width};
+static void backend_pic(void *user, int image, int x, int y, int w, int h) { (void)user; Draw_StretchPic(x, y, image, w, h); }
+static const tm_backend backend = {NULL, backend_fill, backend_text, backend_width, backend_pic};
 
 /* ---------- what each row shows ---------- */
 

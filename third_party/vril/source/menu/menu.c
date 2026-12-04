@@ -211,6 +211,11 @@ void Menu_Draw (void)
 		}
 	}
 
+#ifdef PLATFORM_ANDROID
+	if (Menu_TouchScreens_Handles (m_state)) {
+		Menu_TouchScreens_Draw ();
+	} else
+#endif
 	switch (m_state)
 	{
 	case m_none:

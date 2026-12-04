@@ -212,3 +212,28 @@ void Menu_Lobby_Draw (void)
         Menu_Lobby_StopCountdown();
     }
 }
+
+#ifdef PLATFORM_ANDROID
+/* The touch screen draws the lobby; the countdown and the start of the match stay here, unchanged. Returns the seconds left. */
+float Menu_Lobby_Tick (void)
+{
+    float lobby_delta = menu_lobby_countdown - (float)Sys_FloatTime();
+    if (lobby_delta > 0) {
+        if (menu_lobby_last != (float)floor(lobby_delta)) {
+            Menu_SetSound(MENU_SND_BEEP);
+            menu_lobby_last = (float)floor(lobby_delta);
+        }
+    } else if (lobby_delta < 0 && menu_lobby_countdown != 0) {
+        // Start a match!
+        if (!menu_is_solo) {
+            Menu_LAN_PrepareHost();
+        }
+        Menu_LoadMap(current_selected_bsp);
+        if (!menu_is_solo) {
+            Cbuf_AddText("lan_host_lobby\n");
+        }
+        Menu_Lobby_StopCountdown();
+    }
+    return lobby_delta;
+}
+#endif

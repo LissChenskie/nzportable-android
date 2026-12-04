@@ -373,6 +373,18 @@ void Menu_Preload_Custom_Images(void)
 	}
 }
 
+#ifdef PLATFORM_ANDROID
+/* For the touch map screen: the list of user maps (indices into custom_maps) and picking one by index. */
+int Menu_CustomMaps_ListedCount (void) { return num_listed_maps; }
+int Menu_CustomMaps_ListedIndex (int i) { return user_map_indices[i]; }
+void Menu_CustomMaps_PickIndex (int map_index)
+{
+	Map_SetDefaultValues();
+	current_selected_bsp = custom_maps[map_index].map_name;
+	Menu_Lobby_Set();
+}
+#endif
+
 void Menu_CustomMaps_SetMap (void)
 {
 	int map_index = user_map_indices[maps_start_position + current_menu.cursor];

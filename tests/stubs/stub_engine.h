@@ -48,3 +48,4 @@ void Menu_TouchSettings_Opened(void);
 void Draw_FillByColor(int x, int y, int w, int h, int r, int g, int b, int a);
 void Draw_ColoredString(int x, int y, char *s, float r, float g, float b, float a, float scale);
 int getTextWidth(char *s, float scale);
+void Draw_StretchPic(int x, int y, int texnum, int w, int h);

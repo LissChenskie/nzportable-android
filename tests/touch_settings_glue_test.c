@@ -40,6 +40,7 @@ void Con_ToggleConsole_f(void) { console_calls++; }
 void Draw_FillByColor(int x, int y, int w, int h, int r, int g, int b, int a) { (void)x; (void)y; (void)w; (void)h; (void)r; (void)g; (void)b; (void)a; }
 void Draw_ColoredString(int x, int y, char *s, float r, float g, float b, float a, float scale) { (void)x; (void)y; (void)s; (void)r; (void)g; (void)b; (void)a; (void)scale; }
 int getTextWidth(char *s, float scale) { return (int)strlen(s) * 7 * (int)scale; }
+void Draw_StretchPic(int x, int y, int texnum, int w, int h) { (void)x; (void)y; (void)texnum; (void)w; (void)h; }
 float VID_PixelsPerMM(void) { return 15.9f; }
 int VID_UpscalerState(void) { return 1; }
 int VID_UpscalerSupported(int mode) { return mode >= 0 && mode < 4 ? stub_upscaler_supported[mode] : 0; }
