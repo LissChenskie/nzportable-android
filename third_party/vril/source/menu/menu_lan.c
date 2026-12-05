@@ -155,9 +155,9 @@ void Menu_LAN_Find_Set(void) {
     NET_Slist_f();
 }
 
-static void Menu_LAN_FindConnect(void) {
-    int idx = current_menu.cursor;
-    if (idx < 0 || idx >= hostCacheCount || idx >= 8) return;
+/* Connect to the idx-th server of the search list. Shared by the old cursor menu and the touch screen. */
+void Menu_LAN_ConnectIndex(int idx) {
+    if (idx < 0 || idx >= hostCacheCount || idx >= HOSTCACHESIZE) return;
     if(hostcache[idx].name[0]=='*') {
         snprintf(lan_status,sizeof(lan_status),"Incompatible LAN protocol version.");
         Menu_LAN_Set();
@@ -166,6 +166,7 @@ static void Menu_LAN_FindConnect(void) {
     // Hostcache holds the address from the actual Quake server response.
     Menu_LAN_ConnectAddress(hostcache[idx].cname);
 }
+static void Menu_LAN_FindConnect(void) { Menu_LAN_ConnectIndex(current_menu.cursor); }
 
 void Menu_LAN_RequestIp(void) {
 #ifdef PLATFORM_ANDROID
@@ -363,6 +364,43 @@ static void Menu_LAN_Host_Draw(void) {
     snprintf(lan_line,sizeof(lan_line),"Connected %d/%d | Free %d",n,svs.maxclients,svs.maxclients-n);
     Menu_DrawString(153,151,lan_line,255,255,0,255,vid.scale,0);
 }
+
+#ifdef PLATFORM_ANDROID
+/* ---- what the touch screens (menu_touch_screens.c) read and set: plain values, no engine structures ---- */
+const char *Menu_LAN_Status(void) { return lan_status; }
+int Menu_LAN_HasNetwork(void) { const char *best = UDP_BestLocalAddress(); return best && best[0]; }
+int Menu_LAN_Searching(void) { return slistInProgress != 0; }
+void Menu_LAN_SetSlots(int slots) { lan_slots = slots < 2 ? 2 : slots > 4 ? 4 : slots; }
+int Menu_LAN_ListCount(void) { return hostCacheCount < HOSTCACHESIZE ? hostCacheCount : HOSTCACHESIZE; }
+/* Returns 1 for a server we can join, 0 for one with another protocol version (shown but not joinable). */
+int Menu_LAN_ListEntry(int i, char *name, int name_size, char *map, int map_size, char *address, int address_size,
+                       int *users, int *maxusers) {
+    if (i < 0 || i >= Menu_LAN_ListCount()) return 0;
+    const hostcache_t *h = &hostcache[i];
+    const int incompatible = h->name[0] == '*';
+    snprintf(name, (size_t)name_size, "%.15s", incompatible ? h->name + 1 : h->name);
+    snprintf(map, (size_t)map_size, "%.15s", h->map);
+    snprintf(address, (size_t)address_size, "%.31s", h->cname);
+    *users = h->users;
+    *maxusers = h->maxusers;
+    return !incompatible;
+}
+/* A client of the hosted game: 1 if the slot is in use. ready: it has finished loading. */
+int Menu_LAN_PlayerInfo(int slot, char *name, int name_size, int *ready) {
+    if (slot < 0 || slot >= svs.maxclients || !svs.clients[slot].active) return 0;
+    snprintf(name, (size_t)name_size, "%.15s", svs.clients[slot].name);
+    *ready = svs.clients[slot].spawned != 0;
+    return 1;
+}
+int Menu_LAN_AllReady(void) {
+    for (int i = 0; i < svs.maxclients; i++)
+        if (svs.clients[i].active && !svs.clients[i].spawned) return 0;
+    return 1;
+}
+const char *Menu_LAN_ServerName(void) { return Cvar_VariableString("hostname"); }
+const char *Menu_LAN_PlayerName(void) { return cl_name.string; }
+const char *Menu_LAN_MapName(void) { return sv.name; }
+#endif
 
 void Menu_LAN_Draw(void) {
     if(m_state==m_lancreate){Menu_LAN_Create_Draw();return;}

@@ -159,7 +159,6 @@ JNIEXPORT void JNICALL Java_org_nzportable_android_GameActivity_nativeTouchOverl
     SDL_Log("NZP_TOUCH overlay_shown=%d controller_detected=%d policy=%d",(int)shown,(int)controller,(int)policy);
 }
 static TouchSprintState touch_sprint;
-static float map_touch_start[FINGERS];
 static int touch_pressed[BUTTONS];
 static cvar_t touch_auto_sprint={"touch_auto_sprint","1",true};
 enum { NZP_TOUCH_ACTION=0x4e5a10, NZP_TOUCH_MOVE=0x4e5a11,
@@ -389,13 +388,6 @@ static void touch(const SDL_TouchFingerEvent *event){
         f->active=1;f->id=event->fingerId;f->x=event->x;f->y=event->y;f->role=-4;
         touch_visible=1;IN_SetActiveDevice(IN_DEVICE_KEYBOARD_MOUSE);Menu_SetInputDevice(IN_DEVICE_KEYBOARD_MOUSE);
         if(key_dest!=key_game){
-            // Map rows are activated on release, allowing swipe-to-scroll
-            // without accidentally starting the highlighted map.
-            if(m_state==m_stockmaps || m_state==m_custommaps){
-                f->role=-5;map_touch_start[f-fingers]=event->y;
-                Menu_MouseMove(event->x*vid.width,event->y*vid.height);
-                return;
-            }
             /* The settings screen is a touch screen of its own: it gets the raw finger. */
             if(m_state==m_configuration){f->role=-6;Menu_TouchSettings_Finger(0,event->x,event->y);return;}
             /* The other menus (main, pause, maps, lobby...) are touch screens as well. */
@@ -423,20 +415,11 @@ static void touch(const SDL_TouchFingerEvent *event){
             const float dx=event->x-menu_touch_start_x[f-fingers],dy=event->y-menu_touch_start_y[f-fingers];
             if(dx*dx+dy*dy<.03f*.03f){Menu_MouseMove(event->x*vid.width,event->y*vid.height);Menu_ButtonPress();}
         }
-        if(f->role==-5 && (m_state==m_stockmaps || m_state==m_custommaps)){
-            float delta=event->y-map_touch_start[f-fingers];
-            if(delta<-.08f)Menu_Maps_Scroll(+1);
-            else if(delta>.08f)Menu_Maps_Scroll(-1);
-            else {
-                Menu_MouseMove(event->x*vid.width,event->y*vid.height);
-                Menu_ButtonPress();
-            }
-        }
         f->active=0;return;
     }
     if(f->role==-6){Menu_TouchSettings_Finger(1,event->x,event->y);}
     else if(f->role==-8){Menu_TouchScreens_Finger(1,event->x,event->y);}
-    else if(f->role==-3 || f->role==-5 || f->role==-7){Menu_MouseMove(event->x*vid.width,event->y*vid.height);}
+    else if(f->role==-3 || f->role==-7){Menu_MouseMove(event->x*vid.width,event->y*vid.height);}
     else if(key_dest==key_game){
         if(f->role==-1)update_move(event->x,event->y);
         if(f->role==-2){look_x+=(event->x-f->x);look_y+=(event->y-f->y);}

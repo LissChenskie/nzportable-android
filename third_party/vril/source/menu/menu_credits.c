@@ -159,3 +159,27 @@ void Menu_Credits_Draw (void)
 
 	Menu_DrawButton(-1, 0, "BACK", "Return to Main Menu.", Menu_Main_Set);
 }
+
+#ifdef PLATFORM_ANDROID
+/* ---- for the touch screen (menu_touch_screens.c) ---- */
+int Menu_Credits_Count (void) { return CREDITS_LENGTH; }
+const char *Menu_Credits_Header (int i) { return i >= 0 && i < CREDITS_LENGTH ? credits[i].header : ""; }
+
+/* The contributor lines of one section joined into a paragraph (the touch screen wraps it). The buffers belong to the sections. */
+const char *Menu_Credits_Names (int i)
+{
+    static char names[6][256];
+
+    if (i < 0 || i >= CREDITS_LENGTH || i >= 6) return "";
+    size_t used = 0;
+    names[i][0] = '\0';
+    for (int j = 0; j < 4; j++) {
+        const char *part = credits[i].contributors[j];
+        if (!part || !part[0]) continue;
+        const int n = snprintf(names[i] + used, sizeof(names[i]) - used, "%s%s", used ? " " : "", part);
+        if (n < 0 || (size_t)n >= sizeof(names[i]) - used) break;
+        used += (size_t)n;
+    }
+    return names[i];
+}
+#endif

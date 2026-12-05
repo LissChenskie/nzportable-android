@@ -43,7 +43,7 @@ Minimum Android API level: **26 (Android 8.0)**. Actual compatibility depends on
 | **Lighting and fog** | Dynamic lightmaps and fog; Vulkan combined lightmapped BSP fog fix (still needs device-side visual validation) |
 | **Controls** | Touch movement, camera swipes, fire/aim/reload/use/jump/weapon swap/melee/grenade/sprint/menu; SDL controller support |
 | **LAN co-op** | Host over Wi-Fi or a phone hotspot; browse LAN servers or connect by IP; separate server name and editable player nickname (up to 15 characters) |
-| **Map selection** | Built-in and user maps; swipe/page/wheel navigation on Android (three built-in or four custom maps per page) |
+| **Map selection** | Built-in and user maps as a scrollable card grid with STOCK / USER / RANDOM on a side rail; every other menu (cooperative, bios, credits, key bindings) is a touch screen too, see [docs/TOUCH_MENU.md](docs/TOUCH_MENU.md) |
 | **Android lifecycle** | Audio, pause/resume handling, input reset, app-private game-data import |
 | **Mobile performance** | Mali-oriented Vulkan shaders and pre-rotation, hotspot-aware LAN networking, big.LITTLE thread placement, optional FSR-2.2-class temporal upscaling (Arm ASR) - see [docs/MOBILE_PERFORMANCE_AND_COOP.md](docs/MOBILE_PERFORMANCE_AND_COOP.md); not yet measured on a device |
 | **Profiling** | Renderer performance counters, Vulkan CPU-stage diagnostics and offscreen benchmark CSV |

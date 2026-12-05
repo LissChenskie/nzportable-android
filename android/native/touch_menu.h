@@ -40,6 +40,8 @@ typedef struct {
     int image;                      /* TM_CARD: the engine's image id, < 0 none */
     char badge[24];                 /* TM_CARD: a small label on the picture */
     int style;                      /* TM_BUTTON */
+    const char *text;               /* TM_TEXT: the paragraph when it is longer than label (credits, bios); must stay valid for the
+                                     * frame (a literal or a static buffer). NULL: the label is the paragraph. */
 } tm_item;
 
 typedef enum {
@@ -127,6 +129,10 @@ int tm_dialog_is_open(const tm_state *s);
 void tm_dialog_button_rect(const tm_state *s, int which, int *x, int *y, int *w, int *h);   /* 0 cancel, 1 confirm */
 void tm_hub_panel_rect(const tm_state *s, int *x, int *y, int *w, int *h);
 int tm_wrap_count(const tm_state *s, const char *text, int scale, int width);
+/* Draws a paragraph word-wrapped to `width` (for the free panel of a hub). At most max_lines lines (the last ends in ".." when text
+ * was left); a line that would leave the screen is not drawn. Returns the number of lines drawn. */
+int tm_draw_wrapped(const tm_backend *b, const char *text, int x, int y, int width, int scale, int line_gap, int max_lines,
+                    int r, int g, int bl);
 void tm_set_categories(tm_state *s, const char *const *names, int count, int current);
 
 /* Rebuild the item list every frame (cheap); scroll, gesture and sheet state live in the state, not in the items. */

@@ -167,7 +167,7 @@ tm_item *tm_add_item(tm_state *s, tm_kind kind, int id, const char *label, const
     return it;
 }
 
-#define TM_TEXT_MAX_LINES 12
+#define TM_TEXT_MAX_LINES 40
 void tm_end_items(tm_state *s) {
     const int hub = s->layout == TM_LAYOUT_HUB;
     const int gap = mm(s, hub ? 1.2f : 1.5f);
@@ -202,7 +202,7 @@ void tm_end_items(tm_state *s) {
             case TM_BUTTON: s->item_h[i] = hub ? hub_btn : mm(s, 12.f) + gap; break;
             case TM_CARD: s->item_h[i] = cw * 9 / 16 + mm(s, 9.f); break;
             case TM_TEXT: {
-                int lines = tm_wrap_count(s, it->label, s->text_small, s->list_w - 4 * s->pad);
+                int lines = tm_wrap_count(s, it->text ? it->text : it->label, s->text_small, s->list_w - 4 * s->pad);
                 if (lines < 1) lines = 1;
                 if (lines > TM_TEXT_MAX_LINES) lines = TM_TEXT_MAX_LINES;
                 s->item_h[i] = lines * (8 * s->text_small + mm(s, 1.f)) + 2 * s->pad;
@@ -673,6 +673,16 @@ static int wrap_text(const tm_backend *b, const char *src, int scale, int max_w,
     return count;
 }
 
+int tm_draw_wrapped(const tm_backend *b, const char *text, int x, int y, int width, int scale, int line_gap, int max_lines,
+                    int r, int g, int bl) {
+    if (!text || !text[0] || width <= 0 || max_lines <= 0) return 0;
+    if (max_lines > TM_TEXT_MAX_LINES) max_lines = TM_TEXT_MAX_LINES;
+    char lines[TM_TEXT_MAX_LINES][208];
+    const int n = wrap_text(b, text, scale, width, max_lines, lines);
+    for (int k = 0; k < n; k++) b->text(b->user, x, y + k * (8 * scale + line_gap), lines[k], scale, r, g, bl, 255);
+    return n;
+}
+
 static void draw_row(const tm_state *s, const tm_backend *b, const clip_t *clip, int i) {
     const tm_item *it = &s->items[i];
     int x, y, w, h;
@@ -690,8 +700,8 @@ static void draw_row(const tm_state *s, const tm_backend *b, const clip_t *clip,
         return;
     }
     if (it->kind == TM_TEXT) {                           /* a paragraph */
-        char lines[12][208];
-        const int n = wrap_text(b, it->label, s->text_small, w - 4 * s->pad, 12, lines);
+        char lines[TM_TEXT_MAX_LINES][208];
+        const int n = wrap_text(b, it->text ? it->text : it->label, s->text_small, w - 4 * s->pad, TM_TEXT_MAX_LINES, lines);
         const int line_h = 8 * s->text_small + mm(s, 1.f);
         for (int k = 0; k < n; k++) text_c(b, clip, x + 2 * s->pad, y + s->pad + k * line_h, lines[k], s->text_small, 205, 205, 212, 255);
         return;
@@ -724,9 +734,11 @@ static void draw_row(const tm_state *s, const tm_backend *b, const clip_t *clip,
         if (b->pic && it->image >= 0 && y >= clip->y0 && y + img_h <= clip->y1) b->pic(b->user, it->image, x, y, w, img_h);
         else fill_c(b, clip, x, y, w, img_h, 30, 30, 38, 255);
         if (it->badge[0]) {
-            const int bw = b->text_width(b->user, it->badge, s->text_small) + mm(s, 2.4f), bh = 8 * s->text_small + mm(s, 1.6f);
+            char badge[32];                              /* shortened with ".." when the card is too narrow for it */
+            fit_text(b, it->badge, s->text_small, w - mm(s, 4.8f), badge, sizeof(badge));
+            const int bw = b->text_width(b->user, badge, s->text_small) + mm(s, 2.4f), bh = 8 * s->text_small + mm(s, 1.6f);
             fill_c(b, clip, x + mm(s, 1.f), y + mm(s, 1.f), bw, bh, 0, 0, 0, 175);
-            text_c(b, clip, x + mm(s, 2.2f), y + mm(s, 1.8f), it->badge, s->text_small, 235, 90, 90, 255);
+            text_c(b, clip, x + mm(s, 2.2f), y + mm(s, 1.8f), badge, s->text_small, 235, 90, 90, 255);
         }
         char title[64];
         const int title_scale = w < mm(s, 45.f) ? s->text_small : s->text_main;       /* narrow cards (three to a row) use the small size */

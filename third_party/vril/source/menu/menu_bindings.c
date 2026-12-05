@@ -47,6 +47,15 @@ void Menu_Bindings_Set (void)
 
 void Menu_WaitForKeybind (int key)
 {
+#ifdef PLATFORM_ANDROID
+    /* Back (Escape) cancels the rebinding instead of becoming the key; with no command chosen, "unbind the command" would match, and
+     * so unbind, every key. */
+    if (key == K_ESCAPE || key == MENU_KEY_BACK || !current_command || !current_command[0]) {
+        in_bind = false;
+        bindings_currentwatch = -1;
+        return;
+    }
+#endif
     Menu_UnbindCommand(current_command);
     Key_SetBinding(key, current_command);
     current_command = "";
@@ -183,3 +192,20 @@ void Menu_Bindings_Draw (void)
 	Menu_DrawButton (-1, bindings_index++, "BACK", "Return to Controls Options.", Menu_Bindings_PrevMenu);
 }
 
+#ifdef PLATFORM_ANDROID
+/* ---- for the touch screen (menu_touch_screens.c) ---- */
+/* The next key or button pressed becomes the binding of this command (Menu_KeyInput hands it to Menu_WaitForKeybind). */
+void Menu_Bindings_Listen (char *command)
+{
+    current_command = command;
+    in_bind = true;
+}
+void Menu_Bindings_StopListening (void) { in_bind = false; bindings_currentwatch = -1; }
+const char *Menu_Bindings_KeyName (char *command)
+{
+    int keys[2];
+
+    Menu_FindKeysForCommand(command, keys);
+    return keys[0] != -1 ? Key_KeynumToString(keys[0]) : "UNBOUND";
+}
+#endif

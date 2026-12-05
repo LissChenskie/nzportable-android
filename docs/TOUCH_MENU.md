@@ -26,7 +26,7 @@ eight sub-pages, Audio, Controls, Accessibility) lead to the matching category o
 * A slider takes the touch at once when it lands on the bar; a touch on the label part scrolls like anywhere else; dragging a slider
   never scrolls the list.
 * Back (system key) closes an open sheet first, then leaves the screen.
-* The other menus (main, pause, lobby, map pick...) keep their layout but now also fire **on release** instead of on touch.
+* Every other menu is a touch screen from the same toolkit (`menu_touch_screens.c`): main, pause, map pick (card grid), lobby, game settings, cooperative / LAN (hub, create, find, host lobby), character bios, credits and key bindings. All fire **on release**.
 
 ## What is where (all settings, 46 rows)
 
@@ -83,7 +83,9 @@ real hardware, the effect of release-activation on every old menu, and the full 
 ## Limits
 
 * The old pages are no longer reachable on Android (they are still compiled and used on other platforms).
-* The bindings screen is still the old one, reached from CONTROLS > KEY BINDINGS.
-* The main, pause, lobby and map menus keep their old layout (only the tap rule changed); a redesign of those is a separate step.
+* KEY BINDINGS (from CONTROLS) is a touch list: tap a row, press a key or controller button, or choose UNBIND / CANCEL. The system Back key cancels instead of being bound. Touch controls themselves are not rebound here.
+* Touch input in every menu state goes through `Menu_TouchScreens_Finger` / `Menu_TouchSettings_Finger` in `android_port.c`. Never special-case a menu state there: the map screens stopped responding once because an old swipe handler took their touches first. `tests/run_touch_menu_tests.sh` fails if one comes back.
+* Text entry (server name, player nick, IP address) is the Android system dialog, not an on-screen keyboard drawn by the game.
+* Host tests: `touch_screens_test` drives the real `menu_touch_screens.c` against stand-ins (every tap calls the right engine function, every screen draws on five sizes with no text off the screen). They do not cover the real engine, the GPU or a device.
 * A long description is cut to two lines.
 * Portrait is not designed for (the app is landscape-only); it only has to not break.
