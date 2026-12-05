@@ -731,7 +731,8 @@ static void draw_row(const tm_state *s, const tm_backend *b, const clip_t *clip,
     if (it->kind == TM_CARD) {                           /* a picture with a title */
         const int img_h = w * 9 / 16, edge = maxi(2, mm(s, 0.5f));
         fill_c(b, clip, x, y, w, h, PANEL, 255);
-        if (b->pic && it->image >= 0 && y >= clip->y0 && y + img_h <= clip->y1) b->pic(b->user, it->image, x, y, w, img_h);
+        if (b->pic_clipped && it->image >= 0) b->pic_clipped(b->user, it->image, x, y, w, img_h, clip->y0, clip->y1);
+        else if (b->pic && it->image >= 0 && y >= clip->y0 && y + img_h <= clip->y1) b->pic(b->user, it->image, x, y, w, img_h);
         else fill_c(b, clip, x, y, w, img_h, 30, 30, 38, 255);
         if (it->badge[0]) {
             char badge[32];                              /* shortened with ".." when the card is too narrow for it */

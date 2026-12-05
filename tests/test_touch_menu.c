@@ -27,7 +27,7 @@ static void fake_text(void *u, int x, int y, const char *s, int scale, int r, in
     c->kind = 1; c->x = x; c->y = y; c->scale = scale; c->w = fake_width(NULL, s, scale); c->h = 8 * scale; c->r = r; c->g = g; c->b = b; c->a = a;
     snprintf(c->text, sizeof(c->text), "%s", s);
 }
-static const tm_backend backend = {NULL, fake_fill, fake_text, fake_width, NULL};
+static const tm_backend backend = {NULL, fake_fill, fake_text, fake_width, NULL, NULL};
 
 static void draw(const tm_state *s) {
     ncmd = 0;

@@ -322,6 +322,23 @@ Draw_StretchPic(int x, int y, int pic, int width, int height)
     Draw_ColoredStretchPic(x, y, pic, width, height, 255, 255, 255, 255);
 }
 
+/* Draws only the part of the picture that lies between clip_y0 and clip_y1 (the picture is width x height at x, y). The 2D pass has no
+ * scissor, so a list that scrolls pictures under its edge crops the quad and its texture coordinates instead. */
+void
+Draw_StretchPicBand(int x, int y, int pic, int width, int height, int clip_y0, int clip_y1)
+{
+    if (pic < 0 || width <= 0 || height <= 0)
+        return;
+
+    const int top = y > clip_y0 ? y : clip_y0;
+    const int bottom = y + height < clip_y1 ? y + height : clip_y1;
+    if (bottom <= top)
+        return;
+
+    Draw_QueueQuad(pic, HYE_2D_TEXTURED | HYE_2D_BLEND, x, top, x + width, bottom, 0, (float) (top - y) / (float) height, 1,
+      (float) (bottom - y) / (float) height, 255, 255, 255, 255);
+}
+
 void
 Draw_MenuPanningPic(int x, int y, int pic, int width, int height, float time)
 {

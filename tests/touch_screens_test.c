@@ -13,7 +13,7 @@ int m_state, MENU_KEY_BACK = K_ESCAPE, menu_is_solo = 1, num_user_maps, num_stoc
 double realtime = 100.0;
 viddef_t vid = {2400, 1080};
 usermap_t custom_maps[8];
-stockmap_t stock_maps[8];
+stockmap_t stock_maps[12];
 int menu_usermap_image[8];
 char *current_selected_bsp = "nzp_warehouse";
 server_static_t svs;
@@ -22,10 +22,12 @@ cvar_t coop = {"coop", "", 0, 0};
 int net_hostport = 26000, menu_paus_submenu;
 float menu_lobby_countdown;
 int support_gamesettings = 1;
-char *gamemode = "", *difficulty = "", *startround = "", *magic = "", *headshotonly = "", *fastrounds = "", *hordesize = "";
+char *gamemode = "CLASSIC", *difficulty = "NORMAL", *magic = "ENABLED", *headshotonly = "DISABLED", *fastrounds = "DISABLED";
+char startround[8] = "5", hordesize[8] = "1";          /* arrays, as in menu_lobby.c: "1" is the byte 0x31 followed by zeros */
 static float cvar_values[8];
 static char log_buf[2048];
 static int draw_calls, text_off_screen;
+static char drawn[8192];                                  /* every text of the last frames, to check what is shown */
 static int stub_listed, stub_has_network = 1, stub_searching, stub_all_ready = 1, stub_servers;
 static int slots_set = 4;
 static char listening_command[32];
@@ -38,9 +40,12 @@ void Draw_FillByColor(int x, int y, int w, int h, int r, int g, int b, int a) { 
 void Draw_ColoredString(int x, int y, char *s, float r, float g, float b, float a, float scale) {
     (void)r; (void)g; (void)b; (void)a;
     draw_calls++;
+    if (strlen(drawn) + strlen(s) + 2 < sizeof(drawn)) { strcat(drawn, s); strcat(drawn, "|"); }
     if (x < 0 || y < 0 || x + getTextWidth(s, scale) > vid.width || y + 8 * (int)scale > vid.height) { text_off_screen++; if (getenv("SCREENS_DEBUG")) printf("off: state %d x=%d y=%d w=%d scale=%g \"%s\"\n", m_state, x, y, getTextWidth(s, scale), scale, s); }
 }
 int getTextWidth(char *s, float scale) { return (int)strlen(s) * 8 * (int)scale; }
+static int band_calls, band_partial;
+void Draw_StretchPicBand(int x, int y, int pic, int w, int h, int c0, int c1) { (void)x; (void)pic; (void)w; band_calls++; if (y < c0 || y + h > c1) band_partial++; }
 void Draw_StretchPic(int x, int y, int texnum, int w, int h) { (void)x; (void)y; (void)texnum; (void)w; (void)h; draw_calls++; }
 float VID_PixelsPerMM(void) { return vid.width / 150.f; }      /* a phone: ~16 px/mm at 2400 px wide */
 float Cvar_VariableValue(char *name) { return !strcmp(name, "sv_difficulty") ? cvar_values[0] : !strcmp(name, "sv_startround") ? cvar_values[1] : 0.f; }
@@ -191,6 +196,38 @@ static void test_maps(void) {
     stub_listed = 2;
 }
 
+
+/* THE SECOND REPORT: a card half inside the list showed a grey box instead of its picture, so thumbnails seemed to appear and vanish while
+ * scrolling. A card at the edge of the list must draw the visible part of its picture. */
+static void test_thumbnails(void) {
+    num_stock_maps = 9;
+    for (int i = 0; i < 9; i++) { stock_maps[i].bsp_name = (char *)"nzp_warehouse"; stock_maps[i].category = MAP_CATEGORY_NZP; }
+    go(m_stockmaps);
+    frame();
+    band_calls = band_partial = 0;
+    frame();
+    CHECK(band_calls >= 3, "the cards on screen draw their pictures (%d)", band_calls);
+    int x, y, w, h;
+    tm_item_rect(&scr, row_of(CARD_ID_STOCK + 3), &x, &y, &w, &h);     /* the first card of the second row */
+    scr.scroll += (float)(y - scr.list_y - h / 3);                       /* ... now a third of the way into the list */
+    if (scr.scroll > scr.scroll_max) scr.scroll = scr.scroll_max;
+    band_calls = band_partial = 0;
+    frame();
+    CHECK(band_partial >= 1, "a card at the edge of the list draws the visible part of its picture (%d partial of %d)", band_partial, band_calls);
+    num_stock_maps = 3;
+}
+
+/* THE CRASH ON PICKING A MAP: the lobby read hordesize (an 8 byte array) as a char *, so "1" became the address 0x31. The values of the
+ * rules must come out as their own text. */
+static void test_lobby_rules(void) {
+    go(m_lobby);
+    drawn[0] = 0;
+    frame();
+    CHECK(strstr(drawn, "|1|") != NULL, "the horde size %s is drawn as text: %s", hordesize, drawn);
+    CHECK(strstr(drawn, "|5|") != NULL, "the start round is drawn as text");
+    CHECK(strstr(drawn, "CLASSIC") != NULL && strstr(drawn, "NORMAL") != NULL, "the mode and difficulty are drawn");
+}
+
 static void test_lan(void) {
     go(m_lan);
     tap_row(S_LAN_CREATE); CHECK(logged("lancreate;"), "create"); 
@@ -307,6 +344,8 @@ int main(void) {
     svs.maxclients = 4;
     test_main_pause_lobby();
     test_maps();
+    test_thumbnails();
+    test_lobby_rules();
     test_lan();
     test_bios_credits();
     test_bindings();

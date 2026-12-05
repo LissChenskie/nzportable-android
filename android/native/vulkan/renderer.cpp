@@ -397,8 +397,16 @@ bool recreate(int vsync,int percent){
     const bool bench=requested_benchmark;
     rotation=(bench&&test_rotation>=0)?test_rotation:sc_rotation;
     phys_w=nzp_rot_odd(rotation)?height:width;phys_h=nzp_rot_odd(rotation)?width:height;
-    uint32_t count=0;VK_CHECK(vkGetPhysicalDeviceSurfacePresentModesKHR(physical,surface,&count,nullptr));
-    std::vector<VkPresentModeKHR> modes(count);VK_CHECK(vkGetPhysicalDeviceSurfacePresentModesKHR(physical,surface,&count,modes.data()));
+    // Android can take the surface away again while it is being resized (the window changed size twice within a frame): that is not
+    // fatal. Restore it and build the swapchain on the next frame; resize_pending stays set.
+    auto surface_gone=[&](VkResult r){
+        if(r!=VK_ERROR_SURFACE_LOST_KHR)return false;
+        SDL_Log("NZP_VULKAN surface lost while building the swapchain; restoring it, retrying next frame");
+        restore_surface();return true;};
+    uint32_t count=0;VkResult modes_result=vkGetPhysicalDeviceSurfacePresentModesKHR(physical,surface,&count,nullptr);
+    if(surface_gone(modes_result))return false;VK_CHECK(modes_result);
+    std::vector<VkPresentModeKHR> modes(count);modes_result=vkGetPhysicalDeviceSurfacePresentModesKHR(physical,surface,&count,modes.data());
+    if(surface_gone(modes_result))return false;VK_CHECK(modes_result);
     VkPresentModeKHR present=VK_PRESENT_MODE_FIFO_KHR;
     if(!vsync){
         if(std::find(modes.begin(),modes.end(),VK_PRESENT_MODE_MAILBOX_KHR)!=modes.end())present=VK_PRESENT_MODE_MAILBOX_KHR;
@@ -415,7 +423,9 @@ bool recreate(int vsync,int percent){
         sc_rotation==3?VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR:VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
     ci.compositeAlpha=VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     if(!(caps.supportedCompositeAlpha&ci.compositeAlpha))ci.compositeAlpha=(VkCompositeAlphaFlagBitsKHR)(caps.supportedCompositeAlpha&-caps.supportedCompositeAlpha);
-    ci.presentMode=present;ci.clipped=VK_TRUE;VK_CHECK(vkCreateSwapchainKHR(device,&ci,nullptr,&swapchain));
+    ci.presentMode=present;ci.clipped=VK_TRUE;VkResult created=vkCreateSwapchainKHR(device,&ci,nullptr,&swapchain);
+    if(created!=VK_SUCCESS)swapchain={};
+    if(surface_gone(created))return false;VK_CHECK(created);
     VK_CHECK(vkGetSwapchainImagesKHR(device,swapchain,&count,nullptr));std::vector<VkImage> handles(count);
     VK_CHECK(vkGetSwapchainImagesKHR(device,swapchain,&count,handles.data()));images.resize(count);
     for(unsigned j=0;j<count;++j){auto &i=images[j];i.image=handles[j];

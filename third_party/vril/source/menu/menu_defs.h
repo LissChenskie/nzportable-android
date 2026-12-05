@@ -282,6 +282,13 @@ int Menu_TouchScreens_Handles (int state);
 void Menu_TouchScreens_Draw (void);
 int Menu_TouchScreens_Finger (int phase, float nx, float ny);
 int Menu_TouchScreens_Key (int key);
+/* The lobby's state, read by the Android touch screens. Declared here, where menu_lobby.c and menu_pause.c see the same declaration: a
+ * private extern in the touch screens once declared the two arrays as char * and the text "1" was read as the address 0x31. */
+extern char *gamemode, *difficulty, *magic, *headshotonly, *fastrounds;
+extern char startround[8], hordesize[8];
+extern float menu_lobby_countdown;
+extern int support_gamesettings;
+
 /* what those screens read from the LAN, character bios, credits and key bindings menus (Android) */
 const char *Menu_LAN_Status (void);
 int Menu_LAN_HasNetwork (void);

@@ -52,7 +52,7 @@ static void backend_fill(void *user, int x, int y, int w, int h, int r, int g, i
 static void backend_text(void *user, int x, int y, const char *s, int scale, int r, int g, int b, int a) { (void)user; Draw_ColoredString(x, y, (char *)s, r, g, b, a, (float)scale); }
 static int backend_width(void *user, const char *s, int scale) { (void)user; return getTextWidth((char *)s, (float)scale); }
 static void backend_pic(void *user, int image, int x, int y, int w, int h) { (void)user; Draw_StretchPic(x, y, image, w, h); }
-static const tm_backend backend = {NULL, backend_fill, backend_text, backend_width, backend_pic};
+static const tm_backend backend = {NULL, backend_fill, backend_text, backend_width, backend_pic, NULL};
 
 /* ---------- what each row shows ---------- */
 

@@ -25,6 +25,11 @@ enum { m_none, m_main, m_pause, m_configuration, m_bindings, m_stockmaps, m_cust
 #define MAP_CATEGORY_BLACKOPSDS 4
 extern int m_state, MENU_KEY_BACK, menu_is_solo, num_user_maps, num_stock_maps, in_bind;
 extern double realtime;
+/* the lobby's state, declared exactly as in menu_defs.h (startround and hordesize are ARRAYS in the engine) */
+extern char *gamemode, *difficulty, *magic, *headshotonly, *fastrounds;
+extern char startround[8], hordesize[8];
+extern float menu_lobby_countdown;
+extern int support_gamesettings, menu_paus_submenu;
 typedef struct { int width, height; } viddef_t;
 extern viddef_t vid;
 typedef struct { qboolean occupied; int map_allow_game_settings, map_use_thumbnail; char *map_name, *map_name_pretty, *map_desc[8], *map_author, *map_thumbnail_path; } usermap_t;
@@ -44,6 +49,7 @@ void Draw_FillByColor(int x, int y, int w, int h, int r, int g, int b, int a);
 void Draw_ColoredString(int x, int y, char *s, float r, float g, float b, float a, float scale);
 int getTextWidth(char *s, float scale);
 void Draw_StretchPic(int x, int y, int texnum, int w, int h);
+void Draw_StretchPicBand(int x, int y, int pic, int width, int height, int clip_y0, int clip_y1);
 float Cvar_VariableValue(char *name);
 void Cvar_SetValue(const char *name, float value);
 void Menu_SetPreviousMenu(void);

@@ -67,6 +67,9 @@ typedef struct {
     void (*text)(void *user, int x, int y, const char *s, int scale, int r, int g, int b, int a);
     int (*text_width)(void *user, const char *s, int scale);
     void (*pic)(void *user, int image, int x, int y, int w, int h);   /* optional: NULL draws a placeholder */
+    /* optional: the picture w x h at x, y, only the part between clip_y0 and clip_y1 (a card at the edge of a scrolling list). Without it a
+     * card shows its picture only while it is fully inside the list. */
+    void (*pic_clipped)(void *user, int image, int x, int y, int w, int h, int clip_y0, int clip_y1);
 } tm_backend;
 
 typedef struct {
