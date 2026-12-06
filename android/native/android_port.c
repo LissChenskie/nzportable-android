@@ -8,6 +8,8 @@
 #include "thread_roles.h"
 #include "jobs.h"
 #include "perf_hint.h"
+#include "touch_menu.h"
+#include "i18n.h"
 #include "menu/menu_defs.h"
 #include <SDL_mixer.h>
 #include <jni.h>
@@ -362,6 +364,7 @@ void Android_ThreadInit(void){
     nzp_jobs_init();
 }
 void Android_Init(void){
+    tm_set_translator(I18N_Translate);   /* touch menus translate before they wrap text; the language itself loads in Draw_Init */
     Cvar_RegisterVariable(&nzp_cpu_affinity);
     nzp_threads_set_affinity_enabled(nzp_cpu_affinity.value!=0);
     nzp_thread_apply_role(NZP_ROLE_GAME); /* re-apply with the saved cvar value */

@@ -30,7 +30,7 @@ typedef struct {
     tm_kind kind;
     int id;                         /* the engine's identifier of the setting */
     char label[48];
-    char hint[200];                 /* shown in the info line when the row was touched */
+    char hint[320];                 /* shown in the info line when the row was touched */
     char value_text[48];            /* right side of a choice / action / slider row */
     int enabled;                    /* 0: dimmed; a tap shows the hint instead of acting */
     float value, vmin, vmax, vstep; /* switch: 0/1; slider */
@@ -99,7 +99,7 @@ typedef struct {
     void *measure_user;
 
     int dialog_open, dialog_danger;
-    char dialog_title[48], dialog_message[200], dialog_ok[24], dialog_cancel[24];
+    char dialog_title[64], dialog_message[320], dialog_ok[24], dialog_cancel[24];
 
     float scroll, scroll_max, velocity;
     double now;
@@ -131,6 +131,8 @@ void tm_dialog_open(tm_state *s, const char *title, const char *message, const c
 int tm_dialog_is_open(const tm_state *s);
 void tm_dialog_button_rect(const tm_state *s, int which, int *x, int *y, int *w, int *h);   /* 0 cancel, 1 confirm */
 void tm_hub_panel_rect(const tm_state *s, int *x, int *y, int *w, int *h);
+/* Installs the language translator (the engine's I18N_Translate); NULL leaves texts as they are. */
+void tm_set_translator(const char *(*fn)(const char *));
 int tm_wrap_count(const tm_state *s, const char *text, int scale, int width);
 /* Draws a paragraph word-wrapped to `width` (for the free panel of a hub). At most max_lines lines (the last ends in ".." when text
  * was left); a line that would leave the screen is not drawn. Returns the number of lines drawn. */

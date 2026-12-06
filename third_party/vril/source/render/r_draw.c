@@ -19,6 +19,7 @@
 // Hyena owns texture storage and ordered quad submission.
 
 #include "../nzportable_def.h"
+#include "../i18n.h"
 
 #define DRAW2D_MAX_QUADS 2048
 
@@ -112,6 +113,67 @@ R_InitFallbackTextures(void)
     R_CreateDlightImage();
 }
 
+
+/* Cyrillic letters (Russian / Ukrainian): gfx/charset has none, so a second 16x16 grid of 8x8 cells is built from the
+ * bitmap table in i18n_font.h. Strings are UTF-8; Draw_NextGlyph decodes the letters and passes everything else on as
+ * the old one-byte characters. */
+static int cyr_texture = -1;
+static void Draw_QueueQuad(int texture, unsigned int flags, float x0, float y0, float x1, float y1, float u0, float v0,
+  float u1, float v1, float r, float g, float b, float a);
+
+static void
+Draw_InitCyrillic(void)
+{
+    static byte pixels[128 * 128 * 4];
+    int i, row, col;
+
+    memset(pixels, 0, sizeof(pixels));
+    for (i = 0; i < I18N_GlyphCount() && i < 256; ++i) {
+        const unsigned char * rows = I18N_GlyphRows(i);
+        int cx = (i & 15) * 8, cy = (i >> 4) * 8;
+        for (row = 0; row < 8; ++row)
+            for (col = 0; col < 8; ++col)
+                if (rows[row] & (0x80 >> col)) {
+                    byte * px = pixels + (((cy + row) * 128) + cx + col) * 4;
+                    px[0] = px[1] = px[2] = px[3] = 255;
+                }
+    }
+    cyr_texture = Image_LoadTexture("i18n_cyrillic", 128, 128, pixels, HYE_TEXTURE_RGBA8, HYE_FILTER_NEAREST, 0, true, true, false);
+}
+
+/* Advance (in unscaled pixels) of the glyph at *str and the number of bytes it uses; *cyr is its glyph slot or -1. */
+static int
+Draw_GlyphAt(const char * str, int * advance, int * cyr)
+{
+    int cp;
+    int used = I18N_Active() ? I18N_DecodeCyrillic((const unsigned char *) str, &cp) : 0;
+
+    if (used) {
+        *cyr     = I18N_GlyphIndex(cp);
+        *advance = I18N_GlyphWidth(*cyr) + 1;
+        return used;
+    }
+    *cyr = -1;
+    if (*str == ' ')
+        *advance = 4;
+    else if ((byte) * str < 33 || (byte) * str > 126)
+        *advance = 8;
+    else
+        *advance = font_kerningamount[(byte) * str - 33] + 1;
+    return 1;
+}
+
+static void
+Draw_CyrillicGlyph(int x, int y, int slot, float r, float g, float b, float a, float scale)
+{
+    int row = slot >> 4, col = slot & 15;
+
+    if (cyr_texture < 0 || y <= -8)
+        return;
+    Draw_QueueQuad(cyr_texture, HYE_2D_TEXTURED | HYE_2D_BLEND, x, y, x + 8.0f * scale, y + 8.0f * scale,
+      col * (1.0f / 16.0f), row * (1.0f / 16.0f), (col + 1) * (1.0f / 16.0f), (row + 1) * (1.0f / 16.0f), r, g, b, a);
+}
+
 void
 Draw_Init(void)
 {
@@ -121,6 +183,8 @@ Draw_Init(void)
         Sys_Error("Could not load gfx/charset; verify the game data is installed correctly\n");
     Clear_LoadingFill();
     Draw_InitKerningMap();
+    Draw_InitCyrillic();
+    I18N_Init();
 }
 
 static byte
@@ -228,22 +292,33 @@ void
 Draw_ColoredString(int x, int y, char * str, float r, float g, float b, float a, float scale)
 {
     int scale_int = (int) rintf(scale);
+    int pass;
 
     if (!str || y <= -8)
         return;
 
+    str = (char *) I18N_Translate(str);
     if (scale_int < 1)
         scale_int = 1;
 
-    while (*str) {
-        Draw_CharacterRGBA(x, y, (byte) * str, r, g, b, a, scale_int);
-        if (*str == ' ')
-            x += 4 * scale_int;
-        else if ((byte) * str < 33 || (byte) * str > 126)
-            x += 8 * scale_int;
-        else
-            x += (font_kerningamount[(byte) * str - 33] + 1) * scale_int;
-        ++str;
+    /* Two passes (Latin charset, then Cyrillic glyphs) so the 2D batch only switches texture once per string. */
+    for (pass = 0; pass < 2; ++pass) {
+        const char * s = str;
+        int cx         = x;
+
+        while (*s) {
+            int advance, cyr;
+            int used = Draw_GlyphAt(s, &advance, &cyr);
+
+            if (pass == 0 && cyr < 0)
+                Draw_CharacterRGBA(cx, y, (byte) * s, r, g, b, a, scale_int);
+            else if (pass == 1 && cyr >= 0)
+                Draw_CyrillicGlyph(cx, y, cyr, r, g, b, a, scale_int);
+            cx += advance * scale_int;
+            s += used;
+        }
+        if (pass == 0 && !I18N_Active())
+            break;
     }
 }
 
@@ -256,16 +331,14 @@ getTextWidth(char * str, float scale)
     if (!str)
         return 0;
 
+    str = (char *) I18N_Translate(str);
     if (scale_int < 1)
         scale_int = 1;
     while (*str) {
-        if (*str == ' ')
-            width += 4 * scale_int;
-        else if ((byte) * str < 33 || (byte) * str > 126)
-            width += 8 * scale_int;
-        else
-            width += (font_kerningamount[(byte) * str - 33] + 1) * scale_int;
-        ++str;
+        int advance, cyr;
+
+        str += Draw_GlyphAt(str, &advance, &cyr);
+        width += advance * scale_int;
     }
     return width;
 }

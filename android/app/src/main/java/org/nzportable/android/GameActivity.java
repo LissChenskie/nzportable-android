@@ -137,9 +137,9 @@ public final class GameActivity extends SDLActivity {
             field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
             field.setHint("192.168.1.10:26000");
             new AlertDialog.Builder(this)
-                .setTitle("CONNECT TO LAN SERVER")
+                .setTitle(Lang.t(this,"lan_connect_title"))
                 .setView(field)
-                .setPositiveButton("CONNECT", (dialog, which) ->
+                .setPositiveButton(Lang.t(this,"connect"), (dialog, which) ->
                     nativeLanConnect(field.getText().toString().trim()))
                 .setNegativeButton("CANCEL", null).show();
         });
@@ -150,9 +150,9 @@ public final class GameActivity extends SDLActivity {
             field.setSingleLine(true);
             field.setHint("NZPortable LAN");
             new AlertDialog.Builder(this)
-                .setTitle("LAN SERVER NAME")
+                .setTitle(Lang.t(this,"lan_name_title"))
                 .setView(field)
-                .setPositiveButton("SAVE", (dialog, which) ->
+                .setPositiveButton(Lang.t(this,"save"), (dialog, which) ->
                     nativeLanSetName(field.getText().toString().trim()))
                 .setNegativeButton("CANCEL", null).show();
         });
@@ -166,12 +166,12 @@ public final class GameActivity extends SDLActivity {
             field.setText(previous==null?"player":previous);
             field.selectAll();
             new AlertDialog.Builder(this)
-                .setTitle("CO-OP PLAYER NICKNAME")
-                .setMessage("Up to 15 characters. Visible to other LAN players.")
+                .setTitle(Lang.t(this,"nick_title"))
+                .setMessage(Lang.t(this,"nick_msg"))
                 .setView(field)
-                .setPositiveButton("SAVE", (dialog,which) ->
+                .setPositiveButton(Lang.t(this,"save"), (dialog,which) ->
                     nativeLanSetPlayerName(field.getText().toString().trim()))
-                .setNegativeButton("CANCEL",null).show();
+                .setNegativeButton(Lang.t(this,"cancel"),null).show();
         });
     }
     // Compatibility entry points for the extended LAN co-op menu.

@@ -34,3 +34,7 @@ javac -d build/host-tests android/app/src/main/java/org/nzportable/android/Dynam
 java -cp build/host-tests org.nzportable.android.DynamicStickTest
 javac -d build/host-tests android/app/src/main/java/org/nzportable/android/StickEditPlacement.java tests/StickEditPlacementTest.java
 java -cp build/host-tests org.nzportable.android.StickEditPlacementTest
+# interface language: the real i18n.c (its engine include pointed at a stand-in), the shipped ru/uk tables and glyph coverage
+sed -e 's#"nzportable_def.h"#"i18n_stub.h"#' third_party/vril/source/i18n.c > build/host-tests/i18n_under_test.c
+cc -std=gnu99 -Wall -Wextra -Werror -Wno-missing-field-initializers -Itests/stubs/i18n -Ithird_party/vril/source tests/test_i18n.c build/host-tests/i18n_under_test.c -o build/host-tests/test_i18n
+build/host-tests/test_i18n

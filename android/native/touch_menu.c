@@ -99,22 +99,48 @@ void tm_set_panel(tm_state *s, void (*panel)(void *, const tm_backend *, int, in
 void tm_set_measure(tm_state *s, int (*measure)(void *, const char *, int), void *user) { s->measure = measure; s->measure_user = user; }
 void tm_hub_panel_rect(const tm_state *s, int *x, int *y, int *w, int *h) { *x = s->hub_w + s->pad; *y = 0; *w = s->w - *x; *h = s->h; }
 
+/* Interface language: the engine installs its translator; NULL (the host tests) leaves every text as it is. Texts are translated
+ * BEFORE they are measured and wrapped, so a long hint is wrapped in the language it is shown in. The result is copied because
+ * the translator's buffers are reused by the next call. */
+static const char *(*tm_translator)(const char *);
+/* Removes a UTF-8 letter that a byte-limited copy cut in half at the end of s. */
+static void utf8_trim(char *s) {
+    int n = (int)strlen(s), k = n;
+    while (k > 0 && ((unsigned char)s[k - 1] & 0xC0) == 0x80) k--;      /* continuation bytes at the end */
+    if (k > 0 && (unsigned char)s[k - 1] >= 0xC0) {
+        const unsigned char lead = (unsigned char)s[k - 1];
+        const int need = lead >= 0xF0 ? 3 : lead >= 0xE0 ? 2 : 1;
+        if (n - k < need) s[k - 1] = 0;                                   /* the sequence is incomplete */
+    }
+}
+void tm_set_translator(const char *(*fn)(const char *)) { tm_translator = fn; }
+static const char *tr_copy(const char *src, char *buf, int size) {
+    const char *t = tm_translator && src && src[0] ? tm_translator(src) : src;
+    if (!t) return "";
+    if (t == src) return src;
+    snprintf(buf, (size_t)size, "%s", t);
+    utf8_trim(buf);
+    return buf;
+}
+
 static int measure_w(const tm_state *s, const char *text, int scale) {
     return s->measure ? s->measure(s->measure_user, text, scale) : (int)strlen(text) * 7 * scale;
 }
 /* Number of lines a greedy word wrap needs (at least 1 for non-empty text). */
 int tm_wrap_count(const tm_state *s, const char *text, int scale, int width) {
+    char translated[640];
+    text = tr_copy(text, translated, sizeof(translated));
     int lines = 0;
     const char *p = text;
     while (*p) {
-        char line[256] = "";
+        char line[320] = "";
         int len = 0;
         while (*p) {
-            char word[96];
+            char word[160];
             int wl = 0;
-            while (p[wl] && p[wl] != ' ' && wl < 95) { word[wl] = p[wl]; wl++; }
+            while (p[wl] && p[wl] != ' ' && wl < 159) { word[wl] = p[wl]; wl++; }
             word[wl] = 0;
-            char trial[360];
+            char trial[400];
             if (len + 1 + wl >= (int)sizeof(line)) break;
             memcpy(trial, line, (size_t)len);
             int pos = len;
@@ -625,12 +651,16 @@ static void text_c(const tm_backend *b, const clip_t *c, int x, int y, const cha
 }
 
 static void fit_text(const tm_backend *b, const char *src, int scale, int max_w, char *out, int out_size) {
+    char translated[640];
+    src = tr_copy(src, translated, sizeof(translated));
     snprintf(out, out_size, "%s", src);
+    utf8_trim(out);
     if (max_w <= 0 || b->text_width(b->user, out, scale) <= max_w) return;
     int n = (int)strlen(out);
     while (n > 1) {
         out[--n] = 0;
-        char tmp[64];
+        while (n > 1 && ((unsigned char)out[n] & 0xC0) == 0x80) out[n--] = 0;   /* drop a whole UTF-8 letter */
+        char tmp[160];
         snprintf(tmp, sizeof(tmp), "%s..", out);
         if (b->text_width(b->user, tmp, scale) <= max_w) { snprintf(out, out_size, "%s", tmp); return; }
     }
@@ -638,16 +668,18 @@ static void fit_text(const tm_backend *b, const char *src, int scale, int max_w,
 
 /* Greedy word wrap into at most max_lines lines; the last line ends in ".." if text was left. */
 static int wrap_text(const tm_backend *b, const char *src, int scale, int max_w, int max_lines, char lines[][208]) {
+    char translated[640];
+    src = tr_copy(src, translated, sizeof(translated));
     int count = 0;
     const char *p = src;
     while (*p && count < max_lines) {
         char line[208] = "";
         while (*p) {
-            char word[64];
+            char word[128];
             int wl = 0;
-            while (p[wl] && p[wl] != ' ' && wl < 63) { word[wl] = p[wl]; wl++; }
+            while (p[wl] && p[wl] != ' ' && wl < 127) { word[wl] = p[wl]; wl++; }
             word[wl] = 0;
-            char trial[280];
+            char trial[340];
             const int line_len = (int)strlen(line);
             if (line_len + 1 + wl >= (int)sizeof(trial)) break;
             memcpy(trial, line, (size_t)line_len);
