@@ -17,6 +17,7 @@ final class RetroTouchBridge {
     private final RetroTouchView overlay;
     private final DynamicStickView dynamicStick;   // touch surface: only the stick zone
     private final DynamicStickHud dynamicHud;       // drawing: whole screen, takes no touches
+    private final StickEditButton stickButton;      // STICK ZONE: shown over the layout editor, opens the zone / size editor
     private final DynamicStickConfig stickConfig = new DynamicStickConfig();  // the player's zone and size
     private final FrameLayout contentLayout;
     private DynamicStickEditorView stickEditor;
@@ -97,6 +98,18 @@ final class RetroTouchBridge {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
         zone.gravity = Gravity.BOTTOM | Gravity.LEFT;
         content.addView(dynamicStick, zone);
+        // The zone and size of the floating stick are edited with the rest of the touch layout: while the RetroTouch editor (the
+        // gear button) is open and the stick is floating, this button opens the stick's own editor. It is added last, above the
+        // zone view, and the stick editor opens above it.
+        stickButton = new StickEditButton(activity, overlay, new View.OnClickListener() {
+            @Override public void onClick(View view) { openStickEditor(); }
+        });
+        stickButton.setVisibility(View.GONE);
+        FrameLayout.LayoutParams editButton = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        editButton.gravity = Gravity.TOP | Gravity.LEFT;
+        editButton.leftMargin = Math.round(12f * activity.getResources().getDisplayMetrics().density);
+        content.addView(stickButton, editButton);
     }
     /** The gameplay layout; the floating variant simply has no stick control and its own saved-layout ID. */
     private RetroTouchLayout buildLayout(boolean floatingStick) {
@@ -131,6 +144,7 @@ final class RetroTouchBridge {
         dynamicHud.setVisibility(useIt ? View.VISIBLE : View.GONE);
         dynamicStick.setVisibility(useIt ? View.VISIBLE : View.GONE);
         dynamicStick.setInputEnabled(useIt && !editing);
+        stickButton.setVisibility(useIt && editing ? View.VISIBLE : View.GONE);   // only in the layout editor, only for the floating stick
     }
     /** policy: 0 auto (hide when a controller is detected), 1 always show, 2 never show (engine draws buttons).
      *  Returns whether the overlay is actually visible, so native code knows whether it must draw its own buttons.
@@ -152,7 +166,7 @@ final class RetroTouchBridge {
         return show;
     }
     boolean controllerDetected;
-    /** Opens the full-screen editor for the stick zone and size (from the options menu). */
+    /** Opens the full-screen editor for the stick zone and size (from the STICK ZONE button of the layout editor). */
     void openStickEditor() {
         if (stickEditor != null) return;
         dynamicStick.release();

@@ -13,7 +13,7 @@ eight sub-pages, Audio, Controls, Accessibility) lead to the matching category o
   * *slider*: touch the bar and drag, the value follows the finger and snaps to its step; the config file is written when the finger lifts;
   * *choice*: the row shows the current value; a tap opens a **sheet** with every value as a big row (the current one marked, values this
     device cannot use greyed out); tap one to pick it, tap outside or press Back to close;
-  * *action*: opens an editor or runs a command (stick zone, key bindings, console, benchmark...).
+  * *action*: opens an editor or runs a command (key bindings, console, benchmark...).
 * **Bottom line:** the description of the row you touched last (two lines).
 * A dimmed row is not available now (for example blur sliders while the blur is off, movement blur without Vulkan); tapping it shows a
   note saying why.
@@ -35,7 +35,8 @@ vsync, performance mode, field of view, gamma, ultrawide mode, original particle
 BLUR: mode (off / low / medium / high / ultra / custom), intensity up to 120%, camera blur, movement blur, samples, high quality,
 effect resolution. Editing any value switches a preset to CUSTOM, as before.
 AUDIO: master volume, music volume.
-CONTROLS: touch buttons, dynamic left stick, stick zone and size, **camera sensitivity (new: it could only be changed from the
+CONTROLS: touch buttons, dynamic left stick (its zone and size are not here: they are edited with the rest of the touch layout, see
+`DYNAMIC_STICK.md`), **camera sensitivity (new: it could only be changed from the
 console before)**, invert look, aim assist, gamepad look sensitivity and acceleration, vibration, key bindings.
 ACCESS: hitmarkers, text backdrop, accessible colors, forbid white flashes, month spoof, crosshair dot, camera bob, sprint melee dive.
 ADVANCED: graphics API, pre-rotation, show FPS, performance log, offscreen benchmark, LAN compatibility, console.
@@ -66,7 +67,7 @@ Run by `tests/run_touch_menu_tests.sh` (part of `tests/run_host_tests.sh`), on t
   toast, empty and degenerate states.
 * `tests/touch_settings_glue_test.c`: the **real** `menu_touch_settings.c` against stand-ins for the cvars and the engine calls:
   for every one of the 41 settings the row **shows** its cvar and a gesture **writes** that cvar (and no setting exists that does
-  nothing); the 5 actions each call one engine function; the compound rules (unlimited FPS turns vsync off, performance modes, preset to
+  nothing); the 4 actions each call one engine function; the compound rules (unlimited FPS turns vsync off, performance modes, preset to
   CUSTOM), saving once on release, disabled rows with their reasons, Back, re-entering. Six deliberate breakages of the glue (wrong
   cvar for a slider, a row reading the wrong cvar, a lost rule, saving on every move, ...) are each caught.
 * `tests/render_touch_menu.py` draws any of those states as a picture; the pictures were looked at while the layout was fixed (the title

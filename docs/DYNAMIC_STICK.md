@@ -1,12 +1,15 @@
 # Floating (dynamic) left stick
 
 The movement stick appears under the thumb: put a finger anywhere in the stick zone (by default the **left 30% of the screen**,
-below the top 20%) and the stick is centred there; the movement is measured from that point. It is **on by default**; *Options > Video*, last page,
-*LEFT STICK: DYNAMIC / FIXED* (cvar `touch_dynamic_stick`, archived) switches back to the fixed RetroTouch stick, live.
+below the top 20%) and the stick is centred there; the movement is measured from that point. It is **on by default**; *Options > Controls > DYNAMIC LEFT STICK*
+(cvar `touch_dynamic_stick`, archived) switches back to the fixed RetroTouch stick, live.
 
 ## Editing the zone and the size
 
-*Options > Video*, last page, **STICK ZONE AND SIZE** opens a full-screen editor (only while the stick is DYNAMIC):
+The zone and the size are edited where the rest of the touch controls are edited, not in the settings: tap the **gear** on the touch
+controls (the RetroTouch layout editor) and press **STICK ZONE** (top left, only while the stick is DYNAMIC and the layout editor is
+open; with the fixed stick the stick is an ordinary control of the layout and is resized there with SMALL / LARGE). It opens a
+full-screen editor:
 
 * the zone is the highlighted rectangle at the bottom left. Drag the handle on its **right edge** for the width, the one on its
   **top edge** for the height, or the **corner** handle for both. Limits: width 12-45% of the screen (the camera zone starts at 46%),
@@ -35,6 +38,13 @@ RetroTouch (the pinned MIT overlay) has no floating stick and its view is `final
   while the stick was held the camera finger was handed to it and RetroTouch never saw it: no camera while moving. A finger outside
   the zone can no longer reach the stick view at all. The finger that started the stick keeps it until lifted, even if it leaves
   the zone.
+* `StickEditButton` is the STICK ZONE button, a small view above the overlay that `RetroTouchBridge` shows only while the RetroTouch editor
+  is open (`onEditorStateChanged`) and the stick is floating. RetroTouch is `final` and has no hook for another tool, so the button cannot
+  be part of its toolbar. That toolbar spans the screen and can be dragged up and down, so the button keeps clear of it:
+  `StickEditPlacement` (pure Java, tested) has the toolbar's height and position formulas, read from the pinned RetroTouch bytecode, and
+  puts the button at the top left, or just below the toolbar if the player has dragged the toolbar there. The toolbar's position is a
+  private field (`toolbarCenterY`), read by reflection once per frame while the button is shown; if that fails the toolbar is assumed to be
+  at the bottom, where it starts. Closing the stick editor returns to the layout editor.
 * `DynamicStickEditor` (pure Java, tested) is the logic of the editor screen: handles, size buttons, limits, reset/cancel/done, working
   on a copy so cancelling changes nothing. `DynamicStickEditorView` draws it and forwards the touches; it takes every touch while open.
 * `RetroTouchBridge` gives the floating mode its own gameplay layout (no stick control, saved-layout ID
@@ -57,6 +67,9 @@ RetroTouch (the pinned MIT overlay) has no floating stick and its view is `final
   largest zone, a press that slides off a button does nothing, size steps, reset/cancel/done, narrow zones, portrait). Five deliberate
   breakages of the code (zone reaching the camera zone, size ignored, dragging jumping to the finger, a slid-off press firing, the
   stick ignoring the zone setting) each make it fail.
+* Host test `tests/StickEditPlacementTest.java`: the toolbar formulas with worked values, the button at the top by default, and over 4000
+  combinations of screen height, density and toolbar position: never on the toolbar, always on the screen, not moved when it need not
+  be. Six deliberate breakages of `StickEditPlacement` are each caught.
 * Host test `tests/DynamicStickTest.java`: zone edges, radius equal to the fixed stick, per-axis dead zone, length limit, the sign
   convention (up the screen is negative y), the sprint threshold being reachable, a second finger cannot take or move the stick, other
   fingers lifting do not end it, cancel, floating to a new place, portrait screens.
@@ -67,6 +80,7 @@ RetroTouch (the pinned MIT overlay) has no floating stick and its view is `final
   `scripts/build_apk.py` does (the only error is SDL's own use of an API 31 constant, because the jar used here is older than the
   project's API 35). The touched C files were syntax-checked on the host (`android_port.c` with small stand-ins for two NDK headers).
 
-**Not verified: anything on a device.** The editor screen (how it looks and how easy the handles are to hit), that the Back key closes it, and that the camera works with the stick held (the logic follows the AOSP
+**Not verified: anything on a device.** The STICK ZONE button (how it looks next to the RetroTouch toolbar, that a tap reaches it above the
+overlay, that it follows the toolbar when that is dragged, that the reflection on `toolbarCenterY` works). The editor screen (how it looks and how easy the handles are to hit), that the Back key closes it, and that the camera works with the stick held (the logic follows the AOSP
 code and the RetroTouch `onTouchEvent` bytecode, which handles split events per pointer, but it has not been run), the visuals, and
 the feel. There is no emulator or device here.

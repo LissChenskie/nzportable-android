@@ -39,7 +39,6 @@ extern void VID_MotionBlurSetMode(int mode);
 extern int VID_MotionBlurBeginEdit(void);
 extern void VID_SetGraphicsAPIChoice(void);
 extern char *VID_GraphicsAPIName(void);
-extern void Android_OpenStickEditor(void);
 void Menu_Bindings_Set(void);
 void Menu_SetPreviousMenu(void);   /* menu_sys.c; not in menu_defs.h */
 void Con_ToggleConsole_f(void);
@@ -125,7 +124,6 @@ static void row_fill(void *user, int id, tm_item *it) {
 
         case TMI_CTL_OVERLAY: choice_from(it, id, touch_overlay.value); break;
         case TMI_CTL_DYNAMIC: it->value = touch_dynamic_stick.value != 0.f; break;
-        case TMI_CTL_STICKZONE: it->enabled = touch_dynamic_stick.value != 0.f; break;
         case TMI_CTL_TOUCHSENS: it->value = touch_sensitivity.value; break;
         case TMI_CTL_INVERT: it->value = (int)m_pitch.value > 0; break;
         case TMI_CTL_AIMASSIST: it->value = (int)in_aimassist.value == 1; break;
@@ -157,7 +155,6 @@ static const char *disabled_reason(int id) {
     switch (id) {
         case TMI_MB_INTENSITY: case TMI_MB_CAMERA: case TMI_MB_SAMPLES: case TMI_MB_QUALITY: case TMI_MB_SCALE: return "Turn motion blur on first.";
         case TMI_MB_MOVEMENT: return mblur_mode.value == 0.f ? "Turn motion blur on first." : "Movement blur needs Vulkan.";
-        case TMI_CTL_STICKZONE: return "Turn on the dynamic left stick first.";
         case TMI_ADV_PREROT: return "Pre-rotation is a Vulkan setting.";
         default: return "Not available right now.";
     }
@@ -243,7 +240,6 @@ static void apply_slider(int id, float v, int commit) {
 
 static void apply_action(int id) {
     switch (id) {
-        case TMI_CTL_STICKZONE: Android_OpenStickEditor(); break;
         case TMI_CTL_BINDINGS: Menu_Bindings_Set(); break;
         case TMI_ADV_API:
             VID_SetGraphicsAPIChoice();

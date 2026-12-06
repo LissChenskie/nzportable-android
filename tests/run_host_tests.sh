@@ -31,3 +31,5 @@ javac -d build/host-tests android/app/src/main/java/org/nzportable/android/DataI
 java -cp build/host-tests DataInstallerTest "$@"
 javac -d build/host-tests android/app/src/main/java/org/nzportable/android/DynamicStick.java android/app/src/main/java/org/nzportable/android/DynamicStickConfig.java android/app/src/main/java/org/nzportable/android/DynamicStickEditor.java tests/DynamicStickTest.java
 java -cp build/host-tests org.nzportable.android.DynamicStickTest
+javac -d build/host-tests android/app/src/main/java/org/nzportable/android/StickEditPlacement.java tests/StickEditPlacementTest.java
+java -cp build/host-tests org.nzportable.android.StickEditPlacementTest

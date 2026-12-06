@@ -22,7 +22,7 @@ static cvar_t *all_cvars[] = {
 int m_state, key_dest, MENU_KEY_BACK = K_ESCAPE;
 double realtime = 100.0;
 viddef_t vid = {2400, 1080};
-static int save_count, set_mode_calls, begin_edit_calls, open_editor_calls, bindings_calls, api_calls, console_calls, bench_calls, previous_calls, last_sound;
+static int save_count, set_mode_calls, begin_edit_calls, bindings_calls, api_calls, console_calls, bench_calls, previous_calls, last_sound;
 static int stub_vulkan = 1, stub_bench_started = 0;
 static int stub_upscaler_supported[4] = {1, 1, 1, 1};
 
@@ -54,7 +54,6 @@ void VID_MotionBlurSetMode(int mode) { set_mode_calls++; mblur_mode.value = (flo
 int VID_MotionBlurBeginEdit(void) { begin_edit_calls++; if (mblur_mode.value == 0.f) return 0; if (mblur_mode.value != 5.f) mblur_mode.value = 5.f; return 1; }
 void VID_SetGraphicsAPIChoice(void) { api_calls++; }
 char *VID_GraphicsAPIName(void) { return "VULKAN"; }
-void Android_OpenStickEditor(void) { open_editor_calls++; }
 
 /* ---------- gesture helpers: the engine draws every frame, which also rebuilds the rows ---------- */
 static void frame(void) { Menu_TouchSettings_Draw(); realtime += 0.016; }
@@ -167,9 +166,9 @@ int main(void) {
             reset_cvars();
             open_category(c);
             if (sp->kind == TM_ACTION) {
-                const int calls_before = open_editor_calls + bindings_calls + api_calls + bench_calls + console_calls;
+                const int calls_before = bindings_calls + api_calls + bench_calls + console_calls;
                 tap_row(sp->id);
-                const int calls_after = open_editor_calls + bindings_calls + api_calls + bench_calls + console_calls;
+                const int calls_after = bindings_calls + api_calls + bench_calls + console_calls;
                 CHECK(calls_after == calls_before + 1, "action '%s' must call exactly one engine function (%d -> %d)", sp->label, calls_before, calls_after);
                 actions++;
                 continue;
@@ -304,13 +303,15 @@ int main(void) {
 
     /* ===== 5. controls ===== */
     reset_cvars(); open_category(3);
-    touch_dynamic_stick.value = 0.f;
-    open_editor_calls = 0;
-    tap_row(TMI_CTL_STICKZONE);
-    CHECK(open_editor_calls == 0 && tms.toast[0] && strstr(tms.toast, "dynamic"), "the zone editor needs the dynamic stick: '%s'", tms.toast);
-    touch_dynamic_stick.value = 1.f;
-    tap_row(TMI_CTL_STICKZONE);
-    CHECK(open_editor_calls == 1, "the zone editor opens");
+    /* the stick's zone and size are edited with the rest of the touch layout (the STICK ZONE button of the layout editor), not here:
+     * no row of this screen mentions a zone, and the dynamic stick row says where to find it */
+    for (int c = 0; c < tm_category_count; c++)
+        for (int i = 0; i < tm_categories[c].count; i++)
+            CHECK(!strstr(tm_categories[c].specs[i].label, "ZONE"), "'%s' belongs in the layout editor, not in the settings", tm_categories[c].specs[i].label);
+    {
+        const tm_spec *dyn = tm_find_spec(TMI_CTL_DYNAMIC);
+        CHECK(dyn && strstr(dyn->hint, "STICK ZONE"), "the dynamic stick row points to the STICK ZONE button");
+    }
     pick(TMI_CTL_OVERLAY, 2);
     CHECK(touch_overlay.value == 2.f, "touch buttons OFF is 2");
     pick(TMI_CTL_OVERLAY, 0);
