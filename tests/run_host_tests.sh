@@ -27,8 +27,9 @@ build/host-tests/lan_endpoint_test
 python3 -m unittest discover -s tests -p 'test_lan_udp_transport.py' -v
 cc -std=c99 -Wall -Wextra -Werror tests/test_native_resolution.c -lm -o build/host-tests/test_native_resolution
 build/host-tests/test_native_resolution
-javac -d build/host-tests android/app/src/main/java/org/nzportable/android/DataInstaller.java tests/DataInstallerTest.java
+javac -encoding UTF-8 -d build/host-tests android/app/src/main/java/org/nzportable/android/DataInstaller.java android/app/src/main/java/org/nzportable/android/MapInstaller.java tests/DataInstallerTest.java tests/MapInstallerTest.java
 java -cp build/host-tests DataInstallerTest "$@"
+java -cp build/host-tests MapInstallerTest
 javac -d build/host-tests android/app/src/main/java/org/nzportable/android/DynamicStick.java android/app/src/main/java/org/nzportable/android/DynamicStickConfig.java android/app/src/main/java/org/nzportable/android/DynamicStickEditor.java tests/DynamicStickTest.java
 java -cp build/host-tests org.nzportable.android.DynamicStickTest
 javac -d build/host-tests android/app/src/main/java/org/nzportable/android/StickEditPlacement.java tests/StickEditPlacementTest.java

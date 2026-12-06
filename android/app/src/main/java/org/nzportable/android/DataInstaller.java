@@ -34,6 +34,9 @@ public final class DataInstaller {
             }
             if(!new File(stage,"nzp/progs.dat").isFile())throw new IOException("ZIP must contain nzp/progs.dat (use a full PC release)");
             try(FileWriter marker=new FileWriter(new File(stage,".installed"))){marker.write("1\n");}
+            // Re-importing the game must not delete maps the player added: copy them into the new installation first.
+            // The current game is untouched until the swap below, so a failure here leaves everything as it was.
+            MapInstaller.carryOver(game,stage);
             remove(old);
             if(game.exists()&&!game.renameTo(old))throw new IOException("Cannot preserve existing game data");
             if(!stage.renameTo(game)){if(old.exists())old.renameTo(game);throw new IOException("Cannot activate game data");}

@@ -43,6 +43,7 @@ Minimum Android API level: **26 (Android 8.0)**. Actual compatibility depends on
 | **Lighting and fog** | Dynamic lightmaps and fog; Vulkan combined lightmapped BSP fog fix (still needs device-side visual validation) |
 | **Controls** | Touch movement, camera swipes, fire/aim/reload/use/jump/weapon swap/melee/grenade/sprint/menu; SDL controller support |
 | **LAN co-op** | Host over Wi-Fi or a phone hotspot; browse LAN servers or connect by IP; separate server name and editable player nickname (up to 15 characters) |
+| **Custom maps** | Launcher button **«Импортировать карту (ZIP)»** imports community maps from the NZ:P Map Releases board (Install Standard ZIPs); validated, never overwrites stock files, removable via **«Мои карты»** - see [docs/CUSTOM_MAPS.md](docs/CUSTOM_MAPS.md) |
 | **Map selection** | Built-in and user maps as a scrollable card grid with STOCK / USER / RANDOM on a side rail; every other menu (cooperative, bios, credits, key bindings) is a touch screen too, see [docs/TOUCH_MENU.md](docs/TOUCH_MENU.md) |
 | **Android lifecycle** | Audio, pause/resume handling, input reset, app-private game-data import |
 | **Mobile performance** | Mali-oriented Vulkan shaders and pre-rotation, hotspot-aware LAN networking, big.LITTLE thread placement, optional FSR-2.2-class temporal upscaling (Arm ASR) - see [docs/MOBILE_PERFORMANCE_AND_COOP.md](docs/MOBILE_PERFORMANCE_AND_COOP.md); not yet measured on a device |
@@ -58,6 +59,12 @@ Graphics and performance presets are user choices. They are **not** evidence of 
 4. Both host and clients need compatible game data and a working local network connection.
 
 The nickname identifies the **player**; the server name identifies the **hosted game**. LAN discovery depends on the local network and hotspot configuration. Not all devices or hotspot modes allow peer-to-peer connections.
+
+## Custom maps / Пользовательские карты
+
+Download a map ZIP from the [Map Releases](https://github.com/nzp-team/nzportable/discussions/categories/map-releases) board (ideally one labelled *Meets Install Standard*), then in the launcher tap **«Импортировать карту (ZIP)»** and pick the file. The map shows up under **USER** in the in-game map select the next time the game starts. **«Мои карты»** lists and removes imported maps. Only BSP version 29/30 maps are supported and stock game files are never overwritten; details in [docs/CUSTOM_MAPS.md](docs/CUSTOM_MAPS.md).
+
+**По-русски:** скачайте ZIP карты из раздела Map Releases, в лаунчере нажмите **«Импортировать карту (ZIP)»** — карта появится во вкладке **USER** при выборе карты (после перезапуска игры).
 
 ## GLES2 vs. Vulkan
 
