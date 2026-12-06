@@ -53,8 +53,11 @@ def build(abi, sdk, java, jobs):
     temp_manifest = out / "AndroidManifest.xml"
     temp_manifest.write_text(manifest)
     unsigned = out / "unsigned.apk"
+    # Launcher icons (res/mipmap-*, adaptive icon) must be compiled and linked, or the APK gets the default Android icon.
+    compiled_res = out / "res.zip"
+    run(tools / "aapt2", "compile", "--dir", ROOT / "android/app/src/main/res", "-o", compiled_res)
     run(tools / "aapt2", "link", "-I", android_jar, "--manifest", temp_manifest, "--min-sdk-version", "26",
-        "--target-sdk-version", "35", "--version-code", "1", "--version-name", "0.1.0", "-o", unsigned)
+        "--target-sdk-version", "35", "--version-code", "1", "--version-name", "0.1.0", "-o", unsigned, compiled_res)
     libraries = {"libmain.so": native / "libmain.so", "libSDL2.so": native / "SDL/libSDL2.so", "libSDL2_mixer.so": native / "SDL_mixer/libSDL2_mixer.so"}
     host_tag = "linux-x86_64" if os.name != "nt" else "windows-x86_64"
     strip = ndk / "toolchains/llvm/prebuilt" / host_tag / "bin/llvm-strip"
