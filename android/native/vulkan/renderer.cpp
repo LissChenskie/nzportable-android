@@ -31,6 +31,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <unordered_map>
 #include <memory>
 #include <limits>
 #include "vulkan_shaders.h"
@@ -42,12 +43,13 @@ constexpr size_t StagingChunkBytes=1024*1024;
 constexpr unsigned StagingIdleFrameLimit=90;
 struct Buffer {
     VkBuffer handle{}; VmaAllocation allocation{}; void *mapped{}; size_t size{};
+    unsigned long long stamp{}; // frame_serial of the last frame that registered this buffer as in use (keep-alive dedupe)
 };
 struct Image {
     VkImage handle{}; VmaAllocation allocation{}; VkImageView view{};
     int width{},height{};unsigned levels{};
 };
-struct TextureGPU { std::shared_ptr<Image> image; VkDescriptorSet descriptor{}; VkSampler sampler{}; };
+struct TextureGPU { std::shared_ptr<Image> image; VkDescriptorSet descriptor{}; VkSampler sampler{}; unsigned long long stamp{}; };
 struct Texture {
     struct Mip {int w{},h{};std::vector<unsigned char> rgba;};
     std::vector<Mip> mips;
@@ -65,6 +67,10 @@ struct DrawState {
     uint32_t uniform_offset{},bound_offset{};
     nzp_vk_uniform uniform{};
     bool viewport_valid{},scissor_valid{},bias_valid{},sets_valid{},uniform_valid{};
+    // Geometry bindings. The index buffer is always bound at offset 0 and addressed with firstIndex, so the many BSP groups
+    // that share one index buffer (and one vertex page) cost no bind call at all.
+    VkBuffer vertex_buffers[4]{};VkDeviceSize vertex_offsets[4]{};bool vertex_valid{};
+    VkBuffer index_buffer{};
 };
 struct Frame {
     nzp_vk_command_stats stats{};
@@ -82,7 +88,9 @@ struct Frame {
     VkDescriptorSet world_set{};
     // Motion blur: reduced-resolution result (scale < 100 only) and the two descriptor sets of its passes.
     Image mb_image;VkFramebuffer mb_fb{};VkDescriptorSet mb_gather_set{},mb_comp_set{};
-    VkQueryPool queries{}; bool submitted{};
+    // Constant vertex attributes (GL current uv/color without an array) already written to this frame's arena: BSP draws share one.
+    size_t const_off[2]{};unsigned char const_val[2][8]{};bool const_valid[2]{};
+    VkQueryPool queries{}; bool submitted{},timed{};
 };
 struct SwapImage {VkImage image{};VkImageView view{}; Image depth; VkFramebuffer fb{};VkSemaphore complete{};};
 struct Layout {
@@ -110,7 +118,7 @@ VkDebugUtilsMessengerEXT debug{};
 std::map<PipelineKey,VkPipeline> pipelines;std::mutex pipeline_mutex;
 PipelineKey recent_pipeline_key{};VkPipeline recent_pipeline{};
 nzp_vk_command_stats last_command_stats{};nzp_vk_frame_timings last_frame_timings{};
-std::map<unsigned,Texture> textures;std::map<unsigned,Mesh> meshes;
+std::unordered_map<unsigned,Texture> textures;std::unordered_map<unsigned,Mesh> meshes;
 Image lite_hist[2];
 // Motion blur (blur.vert/blur.frag): mb_want is what the app asked for, mb_active that the world pass now
 // also writes motion vectors and the final composite runs the blur. Needs independentBlend (second target mask).
@@ -155,7 +163,7 @@ const VkFormat FsrColorFormat=VK_FORMAT_R8G8B8A8_UNORM,FsrMotionFormat=VK_FORMAT
 bool active{},recording{},in_pass{},ui{},resize_pending{},capture_requested{},can_capture{},pass_has_draw{};
 float pass_clear_color[4],pass_clear_depth;
 Buffer readback;std::vector<unsigned char> captured;std::string screenshot_path;
-double gpu_ms=-1;bool benchmark{},requested_benchmark{},surface_lost{};unsigned long long completed_frames{};unsigned timestamp_bits=64;
+double gpu_ms=-1;bool benchmark{},requested_benchmark{},surface_lost{},gpu_timing=true;size_t cache_saved_count=0;unsigned long long completed_frames{};unsigned timestamp_bits=64;
 float clear_color[4]={16.f/255,32.f/255,64.f/255,1};float clear_depth=1;
 VkFormat color_format{},depth_format{};
 Frame &frame(){return frames[frame_index];}
@@ -325,16 +333,34 @@ void restore_surface(){
     if(!supported)throw std::runtime_error("Restored surface has no compatible presentation queue");
     surface_lost=false;resize_pending=true;
 }
+// Samplers are immutable and cheap to share: one per distinct (filters, wrap, lod range), owned by this cache until
+// shutdown. Creating one per texture upload (dynamic lightmaps re-upload every frame) cost a driver call each time and
+// could run into maxSamplerAllocationCount (4000 on Mali) on large maps.
+std::map<uint32_t,VkSampler> sampler_cache;
 VkSampler sampler_for(int min,int mag,int ws,int wt,unsigned levels){
+    const bool mag_nearest=mag==0x2600,min_nearest=(min==0x2600||min==0x2700||min==0x2702),mip_linear=(min==0x2702||min==0x2703);
+    const bool clamp_s=ws==0x812f,clamp_t=wt==0x812f;
+    const unsigned lod=(min==0x2600||min==0x2601)?0u:(levels>0?levels-1:0u);
+    const uint32_t key=uint32_t(mag_nearest)|uint32_t(min_nearest)<<1|uint32_t(mip_linear)<<2|uint32_t(clamp_s)<<3|uint32_t(clamp_t)<<4|lod<<8;
+    auto cached=sampler_cache.find(key);if(cached!=sampler_cache.end())return cached->second;
     VkSamplerCreateInfo ci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-    ci.magFilter=mag==0x2600?VK_FILTER_NEAREST:VK_FILTER_LINEAR;
-    ci.minFilter=(min==0x2600||min==0x2700||min==0x2702)?VK_FILTER_NEAREST:VK_FILTER_LINEAR;
-    ci.mipmapMode=(min==0x2702||min==0x2703)?VK_SAMPLER_MIPMAP_MODE_LINEAR:VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    ci.addressModeU=ws==0x812f?VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE:VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    ci.addressModeV=wt==0x812f?VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE:VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    ci.magFilter=mag_nearest?VK_FILTER_NEAREST:VK_FILTER_LINEAR;
+    ci.minFilter=min_nearest?VK_FILTER_NEAREST:VK_FILTER_LINEAR;
+    ci.mipmapMode=mip_linear?VK_SAMPLER_MIPMAP_MODE_LINEAR:VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    ci.addressModeU=clamp_s?VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE:VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    ci.addressModeV=clamp_t?VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE:VK_SAMPLER_ADDRESS_MODE_REPEAT;
     ci.addressModeW=VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    ci.maxLod=(min==0x2600||min==0x2601)?0.f:float(levels-1);
-    VkSampler s;VK_CHECK(vkCreateSampler(device,&ci,nullptr,&s));return s;
+    ci.maxLod=float(lod);
+    VkSampler sampler;VK_CHECK(vkCreateSampler(device,&ci,nullptr,&sampler));
+    sampler_cache.emplace(key,sampler);return sampler;
+}
+void destroy_sampler_cache(){for(auto &entry:sampler_cache)vkDestroySampler(device,entry.second,nullptr);sampler_cache.clear();}
+// Texture descriptor sets are recycled instead of being allocated and freed with every re-upload. A set only returns here
+// when its TextureGPU has no owner left, i.e. every frame that drew with it has completed, so rewriting it is safe.
+std::vector<VkDescriptorSet> texture_set_free;
+VkDescriptorSet texture_set_acquire(){
+    if(!texture_set_free.empty()){VkDescriptorSet set=texture_set_free.back();texture_set_free.pop_back();return set;}
+    return descriptor(texture_layout);
 }
 void write_image_set(VkDescriptorSet set,VkImageView view,VkSampler sampler){
     VkDescriptorImageInfo info{sampler,view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -802,12 +828,23 @@ bool mb_fast_idle(){
     return worst<0.75f;
 }
 void bind_draw(const Layout &layout,unsigned mode,const nzp_vk_uniform &uniform_in,const nzp_vk_raster &state,VkDescriptorSet texture,VkDescriptorSet lightmap); // defined below (the default of the last argument is given there)
+// Binds state (cached) and issues one draw. Takes everything by reference: the common path copies nothing.
+void record_draw(const Layout &layout,unsigned mode,const nzp_vk_uniform &uniform,const nzp_vk_raster &raster,
+                 const VkBuffer *buffers,const VkDeviceSize *offsets,VkBuffer index,VkDeviceSize index_offset,int count,
+                 VkDescriptorSet texture,VkDescriptorSet lightmap){
+    auto &f=frame();auto &cached=f.draw_state;
+    bind_draw(layout,mode,uniform,raster,texture,lightmap);
+    if(!cached.vertex_valid||std::memcmp(cached.vertex_buffers,buffers,sizeof(cached.vertex_buffers))||std::memcmp(cached.vertex_offsets,offsets,sizeof(cached.vertex_offsets))){
+        vkCmdBindVertexBuffers(f.draw,0,4,buffers,offsets);++f.stats.vertex_binds;
+        std::memcpy(cached.vertex_buffers,buffers,sizeof(cached.vertex_buffers));std::memcpy(cached.vertex_offsets,offsets,sizeof(cached.vertex_offsets));cached.vertex_valid=true;
+    }
+    if(index){
+        if(cached.index_buffer!=index){vkCmdBindIndexBuffer(f.draw,index,0,VK_INDEX_TYPE_UINT16);cached.index_buffer=index;++f.stats.index_binds;}
+        vkCmdDrawIndexed(f.draw,count,1,uint32_t(index_offset/sizeof(uint16_t)),0,0);
+    }else vkCmdDraw(f.draw,count,1,0,0);
+}
 void emit_draw(const DeferredDraw &d){
-    auto &f=frame();
-    bind_draw(d.layout,d.mode,d.uniform,d.raster,d.texture,d.lightmap);
-    vkCmdBindVertexBuffers(f.draw,0,4,d.buffers,d.offsets);
-    if(d.index){vkCmdBindIndexBuffer(f.draw,d.index,d.index_offset,VK_INDEX_TYPE_UINT16);vkCmdDrawIndexed(f.draw,d.count,1,0,0,0);}
-    else vkCmdDraw(f.draw,d.count,1,0,0);
+    record_draw(d.layout,d.mode,d.uniform,d.raster,d.buffers,d.offsets,d.index,d.index_offset,d.count,d.texture,d.lightmap);
 }
 // Camera-locked draws (the weapon) skip the world image in the rotation-only path and are drawn here, in the swapchain pass
 // right after the blur, at display resolution: they are never blurred and never leak into the blur.
@@ -916,8 +953,7 @@ std::shared_ptr<TextureGPU> material(unsigned id){
     if(t.mips.empty()||t.mips[0].rgba.empty()){t.mips.resize(1);t.mips[0]={1,1,{255,255,255,255}};}
     unsigned levels=1;while(levels<t.mips.size()&&!t.mips[levels].rgba.empty())++levels;
     auto gpu=std::shared_ptr<TextureGPU>(new TextureGPU,[](TextureGPU *p){
-        if(p->descriptor)vkFreeDescriptorSets(device,descriptors,1,&p->descriptor);
-        if(p->sampler)vkDestroySampler(device,p->sampler,nullptr);delete p;});
+        if(p->descriptor)texture_set_free.push_back(p->descriptor);delete p;});
     if(!t.pixel_dirty && t.gpu)gpu->image=t.gpu->image;
     else {
         t.gpu.reset();
@@ -941,8 +977,15 @@ std::shared_ptr<TextureGPU> material(unsigned id){
         barrier(frame().upload,gpu->image->handle,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,levels);
     }
-    gpu->sampler=sampler_for(t.min,t.mag,t.wrap_s,t.wrap_t,levels);gpu->descriptor=descriptor(texture_layout);
+    gpu->sampler=sampler_for(t.min,t.mag,t.wrap_s,t.wrap_t,levels);gpu->descriptor=texture_set_acquire();
     write_image_set(gpu->descriptor,gpu->image->view,gpu->sampler);t.gpu=gpu;t.dirty=t.pixel_dirty=false;return gpu;
+}
+// Returns the texture's GPU state and makes the current frame keep it alive until it completes. A texture is registered once
+// per frame (stamp) instead of once per draw, which also avoids a shared_ptr copy (atomic refcount) on every draw.
+TextureGPU *use_texture(unsigned id){
+    auto gpu=material(id);TextureGPU *raw=gpu.get();
+    if(raw->stamp!=frame_serial){raw->stamp=frame_serial;frame().textures.push_back(std::move(gpu));}
+    return raw;
 }
 void begin_pass(bool native){
     // Dynamic states survive pipeline switches, but not a new command buffer;
@@ -1015,12 +1058,21 @@ void bind_draw(const Layout &layout,unsigned mode,const nzp_vk_uniform &uniform_
         cached.uniform=uniform;cached.uniform_offset=offset;cached.uniform_valid=true;
         ++f.stats.uniform_uploads;
     }
+    // Set 0 (dynamic UBO offset) and sets 1/2 (textures) are independent: rebind only what changed. Sets stay valid across
+    // pipeline switches because every pipeline shares one layout; draw_state is reset wherever that layout changes.
     VkDescriptorSet sets[]={f.uniform_set,texture,lightmap?lightmap:texture};
-    if(!cached.sets_valid||cached.bound_offset!=offset||std::memcmp(cached.sets,sets,sizeof(sets))){
+    const bool textures_changed=!cached.sets_valid||cached.sets[1]!=sets[1]||cached.sets[2]!=sets[2];
+    const bool offset_changed=!cached.sets_valid||cached.bound_offset!=offset;
+    // One call when both parts changed (entities), a narrower call when only one did (BSP groups: new texture, same MVP).
+    if(!cached.sets_valid||(offset_changed&&textures_changed)){
         vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline_layout,0,3,sets,1,&offset);
-        std::memcpy(cached.sets,sets,sizeof(sets));
-        cached.bound_offset=offset;cached.sets_valid=true;++f.stats.descriptor_binds;
+        ++f.stats.descriptor_binds;
+    }else if(offset_changed){
+        vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline_layout,0,1,sets,1,&offset);++f.stats.descriptor_binds;
+    }else if(textures_changed){
+        vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline_layout,1,2,sets+1,0,nullptr);++f.stats.descriptor_binds;
     }
+    std::memcpy(cached.sets,sets,sizeof(sets));cached.bound_offset=offset;cached.sets_valid=true;
     ++f.stats.draws;
 }
 void submit(){
@@ -1037,7 +1089,7 @@ void submit(){
         barrier(f.draw,image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,layout,
             VK_ACCESS_TRANSFER_READ_BIT,0,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
     }
-    if(f.queries)vkCmdWriteTimestamp(f.draw,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,f.queries,1);
+    if(f.timed)vkCmdWriteTimestamp(f.draw,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,f.queries,1);
     VK_CHECK(vkEndCommandBuffer(f.upload));VK_CHECK(vkEndCommandBuffer(f.draw));
     VK_CHECK(vmaFlushAllocation(allocator,f.arena.allocation,0,f.used));
     for(size_t i=0;i<f.staging.size();i++)if(f.staging_used[i])VK_CHECK(vmaFlushAllocation(allocator,f.staging[i].allocation,0,f.staging_used[i]));
@@ -1248,6 +1300,25 @@ size_t NZP_VK_MotionBlurBytes(void){return mb_bytes;}
 int NZP_VK_MotionBlurPath(void){return !mb_active?0:mb_fast?1:2;}
 void NZP_VK_SetMotionBlurTestFrameTime(float ms){mb_test_dt_ms=ms;}
 
+// GPU timestamps are only recorded while someone reads them (profiler / benchmark): they are extra commands and a query
+// readback every frame, and a bottom-of-pipe timestamp is not free on tile-based GPUs.
+void NZP_VK_SetGPUTiming(int enabled){gpu_timing=enabled!=0;}
+// True when the world pass writes motion vectors (Arm ASR, full FSR Lite, vector motion blur). Otherwise prev_mvp is unused.
+int NZP_VK_WantsMotionVectors(void){return fsr_active||(lite_active&&!lite_fast)||mb_mv;}
+// Persist the pipeline cache now. Android may kill a backgrounded process without ever calling NZP_VK_Shutdown, which used to
+// lose every pipeline compiled during the session (each one is a multi-ms stall on Mali the next time it is needed).
+void NZP_VK_SaveCache(int only_if_changed){
+    if(!device||!pipeline_cache)return;
+    size_t count;{std::lock_guard<std::mutex> lock(pipeline_mutex);count=pipelines.size();}
+    if(only_if_changed&&count==cache_saved_count)return;
+    size_t size=0;
+    if(vkGetPipelineCacheData(device,pipeline_cache,&size,nullptr)!=VK_SUCCESS||!size||size>=32*1024*1024)return;
+    std::vector<unsigned char> data(size);
+    if(vkGetPipelineCacheData(device,pipeline_cache,&size,data.data())!=VK_SUCCESS)return;
+    std::string temp=cache_path+".tmp";FILE *f=std::fopen(temp.c_str(),"wb");if(!f)return;
+    const bool ok=std::fwrite(data.data(),1,size,f)==size;std::fclose(f);
+    if(ok&&std::rename(temp.c_str(),cache_path.c_str())==0)cache_saved_count=count;
+}
 void NZP_VK_SetBenchmark(int enabled){if(requested_benchmark!=bool(enabled)){requested_benchmark=enabled;resize_pending=true;}}
 unsigned long long NZP_VK_CompletedFrames(){return completed_frames;}
 void NZP_VK_Finish(){
@@ -1262,9 +1333,9 @@ int NZP_VK_BeginFrame(int vsync,int percent){
     f.timings={};f.timings.fence_wait_ms=wait_ms;
     bool was_submitted=f.submitted;
     if(was_submitted){++completed_frames;f.submitted=false;}
-    if(was_submitted&&f.queries){uint64_t times[2]{};if(vkGetQueryPoolResults(device,f.queries,0,2,sizeof(times),times,8,VK_QUERY_RESULT_64_BIT)==VK_SUCCESS)
+    if(was_submitted&&f.queries&&f.timed){uint64_t times[2]{};if(vkGetQueryPoolResults(device,f.queries,0,2,sizeof(times),times,8,VK_QUERY_RESULT_64_BIT)==VK_SUCCESS)
         gpu_ms=((times[1]-times[0])&(timestamp_bits<64?((uint64_t(1)<<timestamp_bits)-1):UINT64_MAX))*properties.limits.timestampPeriod/1e6;}
-    f.textures.clear();f.meshes.clear();f.used=0;f.staging_index=0;f.stats={};f.draw_state={};
+    f.textures.clear();f.meshes.clear();f.used=0;f.const_valid[0]=f.const_valid[1]=false;f.staging_index=0;f.stats={};f.draw_state={};
     // A loading scene can allocate many staging buffers. On the next safe
     // fence completion, release them after a sustained idle period instead
     // of keeping peak map-loading memory for the entire game session.
@@ -1288,7 +1359,8 @@ int NZP_VK_BeginFrame(int vsync,int percent){
     if(r==VK_ERROR_OUT_OF_DATE_KHR){resize_pending=true;return 0;}if(r!=VK_SUBOPTIMAL_KHR)VK_CHECK(r);else note_suboptimal();
     VK_CHECK(vkResetCommandPool(device,f.pool,0));VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};bi.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     VK_CHECK(vkBeginCommandBuffer(f.upload,&bi));VK_CHECK(vkBeginCommandBuffer(f.draw,&bi));
-    if(f.queries){vkCmdResetQueryPool(f.draw,f.queries,0,2);vkCmdWriteTimestamp(f.draw,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,f.queries,0);}
+    f.timed=gpu_timing&&f.queries;
+    if(f.timed){vkCmdResetQueryPool(f.draw,f.queries,0,2);vkCmdWriteTimestamp(f.draw,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,f.queries,0);}
     ++frame_serial;mb_deferred.clear();
     {const Uint64 now=SDL_GetPerformanceCounter();
      if(mb_last_ticks)mb_dt_ms=float(1000.0*double(now-mb_last_ticks)/double(SDL_GetPerformanceFrequency()));
@@ -1380,40 +1452,53 @@ void NZP_VK_EndFrame(){
     frame_index=(frame_index+1)%Frames;
 }
 void NZP_VK_Draw(const nzp_vk_vertex *v,int count,unsigned mode,const nzp_vk_uniform *u,const nzp_vk_raster *s,unsigned tex){
-    if(!recording||!count)return;auto gpu=material(tex);
-    if(frame().textures.empty() || frame().textures.back()!=gpu)frame().textures.push_back(gpu);
+    if(!recording||!count)return;
+    TextureGPU *gpu=use_texture(tex);
+    static const Layout layout=interleaved();
     size_t offset=allocate(count*sizeof(*v),4);std::memcpy((char*)frame().arena.mapped+offset,v,count*sizeof(*v));
-    DeferredDraw d{};d.layout=interleaved();d.mode=mode;d.uniform=*u;d.raster=*s;d.texture=gpu->descriptor;d.count=count;
-    for(int i=0;i<4;i++)d.buffers[i]=frame().arena.handle;
-    const VkDeviceSize offsets[4]={offset,offset+12,offset+20,offset+12};std::memcpy(d.offsets,offsets,sizeof(offsets));
-    if(mb_defer(*u))mb_deferred.push_back(d);else emit_draw(d);
+    const VkBuffer arena=frame().arena.handle;
+    const VkBuffer buffers[4]={arena,arena,arena,arena};
+    const VkDeviceSize offsets[4]={offset,offset+12,offset+20,offset+12};
+    if(mb_defer(*u)){
+        DeferredDraw d{};d.layout=layout;d.mode=mode;d.uniform=*u;d.raster=*s;d.texture=gpu->descriptor;d.count=count;
+        std::memcpy(d.buffers,buffers,sizeof(buffers));std::memcpy(d.offsets,offsets,sizeof(offsets));mb_deferred.push_back(d);
+    }else record_draw(layout,mode,*u,*s,buffers,offsets,VK_NULL_HANDLE,0,count,gpu->descriptor,VK_NULL_HANDLE);
+}
+// Registers a mesh buffer with the current frame once (stamp) and returns it; null if the id has no data.
+static Buffer *use_mesh(unsigned id){
+    auto it=meshes.find(id);if(it==meshes.end()||!it->second.gpu)return nullptr;
+    Buffer *b=it->second.gpu.get();
+    if(b->stamp!=frame_serial){b->stamp=frame_serial;frame().meshes.push_back(it->second.gpu);}
+    return b;
 }
 static int draw_buffers(const nzp_vk_array *a,unsigned ib,size_t io,int count,unsigned mode,const nzp_vk_uniform *u,const nzp_vk_raster *s,unsigned tex,const float *uv,const unsigned char *color,const nzp_vk_array *lm,unsigned lmtex){
     if(!recording)return 1;Layout layout{};VkBuffer buffers[4];VkDeviceSize offsets[4];
     for(int i=0;i<3;i++){
-        if(a[i].buffer){auto it=meshes.find(a[i].buffer);if(it==meshes.end()||!it->second.gpu)return 0;
-            frame().meshes.push_back(it->second.gpu);buffers[i]=it->second.gpu->handle;offsets[i]=a[i].offset;
+        if(a[i].buffer){Buffer *b=use_mesh(a[i].buffer);if(!b)return 0;buffers[i]=b->handle;offsets[i]=a[i].offset;
             layout.stride[i]=a[i].stride?a[i].stride:a[i].size*(a[i].type==0x1406?4:a[i].type==0x1402?2:1);
             if(a[i].type==0x1406)layout.format[i]=a[i].size==2?VK_FORMAT_R32G32_SFLOAT:a[i].size==3?VK_FORMAT_R32G32B32_SFLOAT:VK_FORMAT_R32G32B32A32_SFLOAT;
             else if(a[i].type==0x1401&&i==2)layout.format[i]=VK_FORMAT_R8G8B8A8_UNORM;
             else return 0;
         }else{
-            if(i==0)return 0;size_t off=allocate(i==1?8:4,4);std::memcpy((char*)frame().arena.mapped+off,i==1?(const void*)uv:(const void*)color,i==1?8:4);
-            buffers[i]=frame().arena.handle;offsets[i]=off;layout.stride[i]=0;layout.format[i]=i==1?VK_FORMAT_R32G32_SFLOAT:VK_FORMAT_R8G8B8A8_UNORM;
+            if(i==0)return 0;
+            auto &f=frame();const size_t n=i==1?8:4;const void *src=i==1?(const void*)uv:(const void*)color;size_t off;
+            if(f.const_valid[i-1]&&!std::memcmp(f.const_val[i-1],src,n))off=f.const_off[i-1];
+            else{off=allocate(n,4);std::memcpy((char*)f.arena.mapped+off,src,n);std::memcpy(f.const_val[i-1],src,n);f.const_off[i-1]=off;f.const_valid[i-1]=true;}
+            buffers[i]=f.arena.handle;offsets[i]=off;layout.stride[i]=0;layout.format[i]=i==1?VK_FORMAT_R32G32_SFLOAT:VK_FORMAT_R8G8B8A8_UNORM;
         }
     }
     layout.stride[3]=layout.stride[1];layout.format[3]=layout.format[1];buffers[3]=buffers[1];offsets[3]=offsets[1];
-    std::shared_ptr<TextureGPU> lightmap;
-    if(lm){auto it=meshes.find(lm->buffer);if(it==meshes.end()||!it->second.gpu)return 0;
-        frame().meshes.push_back(it->second.gpu);buffers[3]=it->second.gpu->handle;offsets[3]=lm->offset;
-        layout.stride[3]=lm->stride;layout.format[3]=VK_FORMAT_R32G32_SFLOAT;
-        lightmap=material(lmtex);frame().textures.push_back(lightmap);
-    }
-    auto gpu=material(tex);if(frame().textures.empty() || frame().textures.back()!=gpu)frame().textures.push_back(gpu);nzp_vk_uniform uniforms=*u;uniforms.params[3]=lm?1.f:0.f;
-    DeferredDraw d{};d.layout=layout;d.mode=mode;d.uniform=uniforms;d.raster=*s;d.texture=gpu->descriptor;d.lightmap=lightmap?lightmap->descriptor:VK_NULL_HANDLE;d.count=count;
-    std::memcpy(d.buffers,buffers,sizeof(buffers));std::memcpy(d.offsets,offsets,sizeof(offsets));
-    if(ib){auto it=meshes.find(ib);if(it==meshes.end()||!it->second.gpu)return 0;frame().meshes.push_back(it->second.gpu);d.index=it->second.gpu->handle;d.index_offset=io;}
-    if(mb_defer(*u))mb_deferred.push_back(d);else emit_draw(d); // meshes/textures stay referenced by the frame until it is done
+    TextureGPU *lightmap=nullptr;
+    if(lm){Buffer *b=use_mesh(lm->buffer);if(!b)return 0;buffers[3]=b->handle;offsets[3]=lm->offset;
+        layout.stride[3]=lm->stride;layout.format[3]=VK_FORMAT_R32G32_SFLOAT;lightmap=use_texture(lmtex);}
+    TextureGPU *gpu=use_texture(tex);
+    VkBuffer index=VK_NULL_HANDLE;
+    if(ib){Buffer *b=use_mesh(ib);if(!b)return 0;index=b->handle;}
+    nzp_vk_uniform uniforms=*u;uniforms.params[3]=lm?1.f:0.f;
+    if(mb_defer(*u)){
+        DeferredDraw d{};d.layout=layout;d.mode=mode;d.uniform=uniforms;d.raster=*s;d.texture=gpu->descriptor;d.lightmap=lightmap?lightmap->descriptor:VK_NULL_HANDLE;d.count=count;
+        std::memcpy(d.buffers,buffers,sizeof(buffers));std::memcpy(d.offsets,offsets,sizeof(offsets));d.index=index;d.index_offset=io;mb_deferred.push_back(d);
+    }else record_draw(layout,mode,uniforms,*s,buffers,offsets,index,io,count,gpu->descriptor,lightmap?lightmap->descriptor:VK_NULL_HANDLE);
     return 1;
 }
 int NZP_VK_DrawBuffers(const nzp_vk_array *a,unsigned ib,size_t offset,int count,unsigned mode,const nzp_vk_uniform *u,const nzp_vk_raster *s,unsigned tex,const float *uv,const unsigned char *color){
@@ -1499,15 +1584,14 @@ void NZP_VK_GetFrameTimings(nzp_vk_frame_timings *out){if(out)*out=device?last_f
 void NZP_VK_Shutdown(){
     active=false;
     if(device){vkDeviceWaitIdle(device);
-        if(pipeline_cache){size_t size=0;if(vkGetPipelineCacheData(device,pipeline_cache,&size,nullptr)==VK_SUCCESS&&size<32*1024*1024){std::vector<unsigned char> data(size);
-            if(vkGetPipelineCacheData(device,pipeline_cache,&size,data.data())==VK_SUCCESS){std::string temp=cache_path+".tmp";FILE *f=std::fopen(temp.c_str(),"wb");if(f){bool ok=std::fwrite(data.data(),1,size,f)==size;std::fclose(f);if(ok)std::rename(temp.c_str(),cache_path.c_str());}}}}
+        NZP_VK_SaveCache(0);
         destroy(readback);captured.clear();capture_requested=false;screenshot_path.clear();
         destroy_fsr_context();destroy_targets();for(auto &f:frames){f.textures.clear();f.meshes.clear();}textures.clear();meshes.clear();
         for(auto &p:pipelines)vkDestroyPipeline(device,p.second,nullptr);pipelines.clear();
         recent_pipeline=VK_NULL_HANDLE;recent_pipeline_key={};
         for(auto &f:frames){for(auto &b:f.staging)destroy(b);destroy(f.arena);if(f.queries)vkDestroyQueryPool(device,f.queries,nullptr);if(f.pool)vkDestroyCommandPool(device,f.pool,nullptr);
             if(f.fence)vkDestroyFence(device,f.fence,nullptr);if(f.acquired)vkDestroySemaphore(device,f.acquired,nullptr);f={};}
-        if(upscale_sampler)vkDestroySampler(device,upscale_sampler,nullptr);if(nearest_sampler)vkDestroySampler(device,nearest_sampler,nullptr);
+        destroy_sampler_cache();texture_set_free.clear();
         if(vertex_shader)vkDestroyShaderModule(device,vertex_shader,nullptr);if(fragment_shader)vkDestroyShaderModule(device,fragment_shader,nullptr);if(fragment_shader_mrt)vkDestroyShaderModule(device,fragment_shader_mrt,nullptr);
         if(lite_pipeline)vkDestroyPipeline(device,lite_pipeline,nullptr);if(lite_fast_pipeline)vkDestroyPipeline(device,lite_fast_pipeline,nullptr);
         if(easu_pipeline)vkDestroyPipeline(device,easu_pipeline,nullptr);if(rcas_pipeline)vkDestroyPipeline(device,rcas_pipeline,nullptr);
@@ -1525,7 +1609,7 @@ void NZP_VK_Shutdown(){
     if(debug)vkDestroyDebugUtilsMessengerEXT(instance,debug,nullptr);if(surface)vkDestroySurfaceKHR(instance,surface,nullptr);
     if(instance)vkDestroyInstance(instance,nullptr);
     instance={};physical={};device={};surface={};allocator={};debug={};swapchain={};
-    descriptors={};uniform_layout={};texture_layout={};pipeline_layout={};pipeline_cache={};vertex_shader={};fragment_shader={};fragment_shader_mrt={};native_pass={};world_pass={};fsr_pass={};lite_pass={};resolve_pass={};lite_vert={};lite_frag={};lite_set_layout={};lite_pipeline_layout={};lite_pipeline={};lite_fast_pipeline={};easu_pipeline={};rcas_pipeline={};easu_frag={};rcas_frag={};offscreen=fsr1_active=false;lite_fast_vert={};lite_fast_frag={};nearest_sampler={};mb_pass={};mb_set_layout={};mb_pipeline_layout={};mb_vert=mb_frag=mb_comp_frag={};mb_full_pipeline[0]=mb_full_pipeline[1]=mb_low_pipeline[0]=mb_low_pipeline[1]=mb_comp_pipeline={};mb_active=mb_mv=mb_fast=mb_supported=mb_low=false;mb_suppress=false;mb_last_ticks=0;mb_bytes=0;lite_fast=is_mali=jitter_prewarmed=false;lite_active=lite_failed=lite_supported=false;upscaler_mode=0;upscale_sampler={};fsr_active=fsr_failed=fsr_supported=mrt_prewarmed=false;fsr_reset=true;last_frame_ticks=0;
+    descriptors={};uniform_layout={};texture_layout={};pipeline_layout={};pipeline_cache={};vertex_shader={};fragment_shader={};fragment_shader_mrt={};native_pass={};world_pass={};fsr_pass={};lite_pass={};resolve_pass={};lite_vert={};lite_frag={};lite_set_layout={};lite_pipeline_layout={};lite_pipeline={};lite_fast_pipeline={};easu_pipeline={};rcas_pipeline={};easu_frag={};rcas_frag={};offscreen=fsr1_active=false;lite_fast_vert={};lite_fast_frag={};nearest_sampler={};mb_pass={};mb_set_layout={};mb_pipeline_layout={};mb_vert=mb_frag=mb_comp_frag={};mb_full_pipeline[0]=mb_full_pipeline[1]=mb_low_pipeline[0]=mb_low_pipeline[1]=mb_comp_pipeline={};mb_active=mb_mv=mb_fast=mb_supported=mb_low=false;cache_saved_count=0;gpu_timing=true;mb_suppress=false;mb_last_ticks=0;mb_bytes=0;lite_fast=is_mali=jitter_prewarmed=false;lite_active=lite_failed=lite_supported=false;upscaler_mode=0;upscale_sampler={};fsr_active=fsr_failed=fsr_supported=mrt_prewarmed=false;fsr_reset=true;last_frame_ticks=0;
     last_command_stats={};last_frame_timings={};
     frame_index=0;recording=in_pass=ui=resize_pending=false;benchmark=requested_benchmark=surface_lost=false;completed_frames=0;current_vsync=-1;width=height=phys_w=phys_h=drawable_w=drawable_h=rotation=sc_rotation=0;gpu_ms=-1;color_format=depth_format=VK_FORMAT_UNDEFINED;
     SDL_Vulkan_UnloadLibrary();

@@ -73,7 +73,7 @@ static void vk_accumulate(nzp_vk_command_stats *sum,nzp_vk_frame_timings *times)
     sum->draws+=now.draws;sum->pipeline_binds+=now.pipeline_binds;
     sum->viewport_sets+=now.viewport_sets;sum->scissor_sets+=now.scissor_sets;
     sum->depth_bias_sets+=now.depth_bias_sets;sum->uniform_uploads+=now.uniform_uploads;
-    sum->uniform_reuses+=now.uniform_reuses;sum->descriptor_binds+=now.descriptor_binds;
+    sum->uniform_reuses+=now.uniform_reuses;sum->descriptor_binds+=now.descriptor_binds;sum->vertex_binds+=now.vertex_binds;sum->index_binds+=now.index_binds;
     times->fence_wait_ms+=timing.fence_wait_ms;times->acquire_ms+=timing.acquire_ms;
     times->queue_submit_ms+=timing.queue_submit_ms;times->present_ms+=timing.present_ms;
 }
@@ -288,12 +288,12 @@ void GL_BeginRendering(int *x,int *y,int *w,int *h){
         clock_gettime(CLOCK_THREAD_CPUTIME_ID,&benchmark_cpu_start);
     }
     render_frame_available=1;
-    if(NZP_VK_Active())NZP_VK_SetBenchmark(vid_benchmark.value!=0);
+    if(NZP_VK_Active()){NZP_VK_SetBenchmark(vid_benchmark.value!=0);NZP_VK_SetGPUTiming(vid_benchmark.value!=0||nzp_profile.value!=0);}
     if(NZP_VK_Active()){
         NZP_VK_SetPreRotation(vk_prerotate.value!=0);
         NZP_VK_SetUpscaler((int)vk_fsr.value);NZP_VK_SetFSRSharpness(vk_fsr_sharpness.value);NZP_VK_SetLiteSharpness(vk_fsr_sharpness.value+0.1f);NZP_VK_SetLiteQuality((int)vk_lite_quality.value);
         /* A new map must not blend with the previous map's history. */
-        static void *last_world;if(cl.worldmodel!=last_world){last_world=cl.worldmodel;NZP_VK_ResetHistory();}
+        static void *last_world;if(cl.worldmodel!=last_world){last_world=cl.worldmodel;NZP_VK_ResetHistory();NZP_VK_SaveCache(1);}
         {nzp_mblur_params mb;VID_MotionBlurParams(&mb);NZP_VK_SetMotionBlur(&mb);}
     } else {
         nzp_mblur_params mb;VID_MotionBlurParams(&mb);
@@ -334,11 +334,11 @@ void GL_EndRendering(void){
         else if(nzp_profile.value){
             vk_accumulate(&vk_screen_cmd,&vk_screen_time);
             if(++vk_screen_samples==120){
-                SDL_Log("NZP_VK_STAGES on-screen frames=%u avg_fence_wait_ms=%.3f avg_acquire_ms=%.3f avg_submit_ms=%.3f avg_present_ms=%.3f draws_per_frame=%.1f pipeline_binds_per_frame=%.1f uniform_reuses_per_frame=%.1f descriptor_binds_per_frame=%.1f",
+                SDL_Log("NZP_VK_STAGES on-screen frames=%u avg_fence_wait_ms=%.3f avg_acquire_ms=%.3f avg_submit_ms=%.3f avg_present_ms=%.3f draws_per_frame=%.1f pipeline_binds_per_frame=%.1f uniform_reuses_per_frame=%.1f descriptor_binds_per_frame=%.1f vertex_binds_per_frame=%.1f index_binds_per_frame=%.1f",
                     vk_screen_samples,vk_screen_time.fence_wait_ms/vk_screen_samples,vk_screen_time.acquire_ms/vk_screen_samples,
                     vk_screen_time.queue_submit_ms/vk_screen_samples,vk_screen_time.present_ms/vk_screen_samples,
                     (double)vk_screen_cmd.draws/vk_screen_samples,(double)vk_screen_cmd.pipeline_binds/vk_screen_samples,
-                    (double)vk_screen_cmd.uniform_reuses/vk_screen_samples,(double)vk_screen_cmd.descriptor_binds/vk_screen_samples);
+                    (double)vk_screen_cmd.uniform_reuses/vk_screen_samples,(double)vk_screen_cmd.descriptor_binds/vk_screen_samples,(double)vk_screen_cmd.vertex_binds/vk_screen_samples,(double)vk_screen_cmd.index_binds/vk_screen_samples);
                 vk_screen_cmd=(nzp_vk_command_stats){0};vk_screen_time=(nzp_vk_frame_timings){0};vk_screen_samples=0;
             }
         }

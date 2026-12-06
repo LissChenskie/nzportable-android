@@ -29,6 +29,7 @@ typedef struct {unsigned buffer;size_t offset;int size;unsigned type;int stride;
 typedef struct {
     unsigned draws,pipeline_binds,viewport_sets,scissor_sets,depth_bias_sets;
     unsigned uniform_uploads,uniform_reuses,descriptor_binds;
+    unsigned vertex_binds,index_binds; /* vkCmdBindVertexBuffers / vkCmdBindIndexBuffer actually issued */
 } nzp_vk_command_stats;
 /* CPU-side API blocking durations only. Excludes GPU execution and display. */
 typedef struct {
@@ -39,6 +40,13 @@ void NZP_VK_Shutdown(void);
 int NZP_VK_Active(void);
 void NZP_VK_NotifySurfaceLost(void);
 void NZP_VK_SetBenchmark(int enabled);
+/* GPU timestamp queries cost commands and a readback per frame: record them only while a profiler reads NZP_VK_GPUTime(). */
+void NZP_VK_SetGPUTiming(int enabled);
+/* 1 while the world pass writes motion vectors, i.e. nzp_vk_uniform.prev_mvp is consumed; 0: callers may skip computing it. */
+int NZP_VK_WantsMotionVectors(void);
+/* Write the pipeline cache to disk (also done at shutdown). Call when the app goes to the background; with
+ * only_if_changed it is a no-op unless pipelines were created since the last save. */
+void NZP_VK_SaveCache(int only_if_changed);
 /* Present with the surface's current transform (Mali: no compositor rotation).
  * Default on; env NZP_VK_PREROTATE=0 disables. Takes effect on the next frame. */
 void NZP_VK_SetPreRotation(int enabled);

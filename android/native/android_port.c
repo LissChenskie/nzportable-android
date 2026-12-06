@@ -7,6 +7,7 @@
 #include "touch_gameplay.h"
 #include "thread_roles.h"
 #include "jobs.h"
+#include "perf_hint.h"
 #include "menu/menu_defs.h"
 #include <SDL_mixer.h>
 #include <jni.h>
@@ -164,7 +165,7 @@ static cvar_t touch_auto_sprint={"touch_auto_sprint","1",true};
 enum { NZP_TOUCH_ACTION=0x4e5a10, NZP_TOUCH_MOVE=0x4e5a11,
        NZP_TOUCH_LOOK=0x4e5a12, NZP_TOUCH_NEUTRAL=0x4e5a13,
        NZP_LAN_CONNECT=0x4e5a14, NZP_LAN_NAME=0x4e5a15,
-       NZP_LAN_PLAYER_NAME=0x4e5a16 };
+       NZP_LAN_PLAYER_NAME=0x4e5a16, NZP_AUDIO_FOCUS=0x4e5a17 };
 static intptr_t float_bits(float f) { uint32_t bits; memcpy(&bits,&f,sizeof(bits)); return (intptr_t)bits; }
 static float bits_float(const void *p) { uint32_t bits=(uint32_t)(uintptr_t)p;float f;memcpy(&f,&bits,sizeof(f));return f; }
 static void push_touch(int code, intptr_t a, intptr_t b) {
@@ -243,8 +244,12 @@ static int touch_action_key(const char *id) {
 }
 JNIEXPORT void JNICALL Java_org_nzportable_android_GameActivity_nativeTouchAction(
         JNIEnv *env,jclass unused,jstring name,jboolean down) {
-    (void)unused;if(!name)return;const char *s=(*env)->GetStringUTFChars(env,name,NULL);if(!s)return;
-    int key=touch_action_key(s);(*env)->ReleaseStringUTFChars(env,name,s);
+    (void)unused;if(!name)return;
+    /* Action ids are short ASCII words: copy into a stack buffer instead of GetStringUTFChars (a heap copy per button event). */
+    char id[16];const jsize length=(*env)->GetStringLength(env,name);
+    if(length<=0||length>=(jsize)sizeof(id))return;
+    (*env)->GetStringUTFRegion(env,name,0,length,id);id[length]=0;
+    int key=touch_action_key(id);
     if(key)push_touch(NZP_TOUCH_ACTION,key,down?1:0);
 }
 JNIEXPORT void JNICALL Java_org_nzportable_android_GameActivity_nativeTouchMove(
@@ -293,6 +298,10 @@ JNIEXPORT void JNICALL Java_org_nzportable_android_GameActivity_nativeLanSetPlay
     JNIEnv *env,jclass unused,jstring value) {
     (void)unused;Android_QueueLanString(env,value,NZP_LAN_PLAYER_NAME);
 }
+JNIEXPORT void JNICALL Java_org_nzportable_android_GameActivity_nativeAudioFocus(
+        JNIEnv *env,jclass unused,jboolean has) {
+    (void)env;(void)unused;push_touch(NZP_AUDIO_FOCUS,has?1:0,0);
+}
 JNIEXPORT void JNICALL Java_org_nzportable_android_GameActivity_nativeTouchNeutral(
         JNIEnv *env,jclass unused) {
     (void)env;(void)unused;push_touch(NZP_TOUCH_NEUTRAL,0,0);
@@ -321,6 +330,30 @@ int Android_FrameRate(void) {
     return user_limit;
 }
 int Android_Foreground(void){return foreground;}
+extern cvar_t r_vsync;
+/* With vsync on, presenting already paces the loop to the display. A second CPU timer at the same rate (cl_maxfps 60 on a
+ * 60 Hz panel) drifts against the real refresh period and drops or repeats a frame every few seconds. The sleep limiter is
+ * therefore only needed when the cap is below the refresh rate (30/45 fps, thermal safety, 60 fps on a 90/120 Hz panel). */
+static float display_refresh_hz(void){
+    static Uint64 checked;static float hz=60.f;Uint64 now=SDL_GetTicks64();
+    if(!checked||now-checked>2000){
+        SDL_DisplayMode mode;checked=now?now:1;
+        if(SDL_GetCurrentDisplayMode(0,&mode)==0&&mode.refresh_rate>0)hz=(float)mode.refresh_rate;
+    }
+    return hz;
+}
+int Android_VSyncPacesFrames(int fps_limit){
+    return r_vsync.value!=0.f&&fps_limit>0&&(float)fps_limit>=display_refresh_hz()-0.5f;
+}
+/* Frame budget for the ADPF hint: the cap, or the display period when uncapped. */
+void Android_ReportFrameWork(double work_ms){
+    const int limit=Android_FrameRate();const float hz=limit>0?(float)limit:display_refresh_hz();
+    nzp_vk_frame_timings t;NZP_VK_GetFrameTimings(&t);
+    /* time spent blocked in fence/acquire/present is waiting for the GPU or the display, not work */
+    double blocked=NZP_VK_Active()?t.fence_wait_ms+t.acquire_ms+t.present_ms:0.0;
+    double work=work_ms-blocked;if(work<0.0)work=0.0;
+    NZP_PerfHint_Frame((int64_t)(work*1e6),(int64_t)(1e9/(hz>1.f?hz:60.f)));
+}
 /* Runs before Host_Init so loading and renderer start-up already use the right cores. */
 void Android_ThreadInit(void){
     nzp_threads_init();
@@ -354,8 +387,10 @@ static void suspend_game(void){
     foreground=0;reset_input();
     if(key_dest==key_game){Key_Event(K_ESCAPE,true);Key_Event(K_ESCAPE,false);}
     Host_WriteConfiguration();Mix_PauseMusic();SNDDMA_SetPaused(1);
+    if(NZP_VK_Active())NZP_VK_SaveCache(1); /* the process may be killed while in the background */
 }
-static void resume_game(void){foreground=1;reset_input();SNDDMA_SetPaused(0);if(!music_paused)Mix_ResumeMusic();}
+static int audio_focus=1;
+static void resume_game(void){foreground=1;reset_input();if(audio_focus){SNDDMA_SetPaused(0);if(!music_paused)Mix_ResumeMusic();}}
 static int hit_button(float x,float y){
     float aspect=(float)vid.width/fmaxf(1.f,vid.height);
     for(int i=0;i<BUTTONS;i++){float dx=(x-buttons[i].x)*aspect,dy=y-buttons[i].y;
@@ -448,6 +483,11 @@ int Android_Event(const SDL_Event *event){
                     look_x+=dx;look_y+=dy;return 1;
                 }
                 case NZP_TOUCH_NEUTRAL:Android_ResetTouch();return 1;
+                case NZP_AUDIO_FOCUS:
+                    audio_focus=(int)(intptr_t)event->user.data1!=0;
+                    if(!audio_focus){Mix_PauseMusic();SNDDMA_SetPaused(1);}
+                    else if(foreground){SNDDMA_SetPaused(0);if(!music_paused)Mix_ResumeMusic();}
+                    return 1;
                 case NZP_LAN_CONNECT: {
                     char *ip=(char *)event->user.data1;
                     Menu_LAN_ConnectAddress(ip);

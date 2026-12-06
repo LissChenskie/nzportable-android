@@ -453,7 +453,8 @@ int main(int argc, char **argv)
 		// Wait without CPU spinning. Zero means explicit UNLIMITED.
         // Rendering work/SDL swap and sleeping never change simulation dt.
         const int fps_limit=Android_FrameRate();
-        if(fps_limit>0) {
+        Android_ReportFrameWork(1000.0*(double)(SDL_GetPerformanceCounter()-frame_start)/(double)SDL_GetPerformanceFrequency());
+        if(fps_limit>0 && !Android_VSyncPacesFrames(fps_limit)) {
             double elapsed=(double)(SDL_GetPerformanceCounter()-frame_start)/
                            (double)SDL_GetPerformanceFrequency();
             double remaining=1.0/(double)fps_limit-elapsed;

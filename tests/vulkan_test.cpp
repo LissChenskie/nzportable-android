@@ -63,6 +63,36 @@ int main(){
     NZP_VK_Buffer(10,sizeof(positions),positions,1);NZP_VK_Buffer(11,sizeof(indices),indices,0);
     nzp_vk_array arrays[3]={{10,0,3,0x1406,0},{},{}};float uv[2]={};unsigned char blue[]={0,0,255,255};
     assert(NZP_VK_BeginFrame(0,100));assert(NZP_VK_DrawBuffers(arrays,11,0,6,4,&u,&s,0,uv,blue));NZP_VK_DeleteBuffer(10);NZP_VK_DeleteBuffer(11);end();pixel(32,32,0,0,255);
+    // Several draws sharing one index buffer at different offsets (the BSP group layout): the index buffer is bound once and
+    // addressed with firstIndex, the vertex buffer binding is reused, and each group still lands in the right place.
+    {
+        float two[]={-1,-1,0,0,-1,0,0,1,0,-1,1,0, 0,-1,0,1,-1,0,1,1,0,0,1,0};
+        unsigned short idx[]={0,1,2,0,2,3, 4,5,6,4,6,7};
+        NZP_VK_Buffer(30,sizeof(two),two,1);NZP_VK_Buffer(31,sizeof(idx),idx,0);
+        nzp_vk_array arr[3]={{30,0,3,0x1406,0},{},{}};unsigned char left[]={0,0,255,255},right[]={0,255,0,255};
+        assert(NZP_VK_BeginFrame(0,100));
+        assert(NZP_VK_DrawBuffers(arr,31,0,6,4,&u,&s,0,uv,left));
+        assert(NZP_VK_DrawBuffers(arr,31,12,6,4,&u,&s,0,uv,right));
+        NZP_VK_GetCommandStats(&cmd);assert(cmd.draws==2);
+        end();pixel(16,32,0,0,255);pixel(48,32,0,255,0);
+        NZP_VK_DeleteBuffer(30);NZP_VK_DeleteBuffer(31);
+    }
+    // Dynamic textures (animated lightmaps) re-uploaded every frame with changing filters: samplers come from a cache and
+    // descriptor sets are recycled, so nothing may leak, exhaust the pool or touch a set still used by an in-flight frame.
+    {
+        auto tu=uniform();tu.params[0]=tu.params[1]=1;
+        for(int frame=0;frame<400;frame++){
+            assert(NZP_VK_BeginFrame(0,100));
+            for(unsigned id=40;id<48;id++){
+                const unsigned char c[4]={(unsigned char)(frame&255),(unsigned char)(id*5),(unsigned char)((frame*7)&255),255};
+                NZP_VK_Texture(id,0,0,0,1,1,0x1908,0x1401,c,frame==0?1:0,1);
+                if(frame%50==25)NZP_VK_TextureFilter(id,0x2801,(frame/50)&1?0x2600:0x2601);
+                s.viewport[0]=int(id-40)*8;s.viewport[2]=8;quad(tu,s,id,255,255,255);
+            }
+            s=raster();end();
+            if(frame%97==0){const int id=44;pixel((id-40)*8+4,32,frame&255,id*5,(frame*7)&255);}
+        }
+    }
     // Combined lightmap must match the original two-pass framebuffer math,
     // including fog applied before lightmap multiplication.
     const unsigned char base[]={100,150,200,255},light[]={77,103,129,255};

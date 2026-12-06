@@ -195,3 +195,42 @@ can compile on first encounter; per-frame geometry/uniform arena is currently
 16 MiB per slot and errors explicitly on exhaustion; CPU VM/physics SIMD or
 parallelization was not guessed without profiling; performance/energy superiority
 of this first Vulkan implementation is not yet demonstrated on Mali-G72 MP3.
+
+## CPU-side recording and Android-integration pass (host-verified, not yet measured on a device)
+
+What changed, and why (each item is a cost found by reading the hot path, not a guess):
+
+| Area | Before | After |
+| --- | --- | --- |
+| Samplers | one `vkCreateSampler`/`vkDestroySampler` per texture (re-)upload; animated lightmaps re-upload every frame; risk of hitting `maxSamplerAllocationCount` (4000 on Mali) on big maps | immutable sampler cache keyed by filter/wrap/LOD; destroyed at shutdown only |
+| Texture descriptor sets | `vkAllocateDescriptorSets` + `vkFreeDescriptorSets` per upload | free list; a set is recycled only after its last owning frame completed |
+| Resource lookup | `std::map` (O(log n), pointer chasing) several times per draw | `std::unordered_map`; one lookup per resource |
+| Keep-alive of in-flight resources | `shared_ptr` copy (atomic) per array per draw, unbounded vector growth | registered once per frame via a frame stamp |
+| Draw record | ~700 B `DeferredDraw` built and copied twice per draw | direct call by reference; `DeferredDraw` only for camera-locked draws in the rotation-only motion-blur path |
+| Index buffer | re-bound with a new offset for every BSP group | bound once at offset 0, groups use `firstIndex` |
+| Vertex buffers | 4 bindings re-issued every draw; constant uv/colour written to the arena anew per draw (so a cache could never hit) | binding cache + per-frame dedupe of constant attributes: a BSP page binds once |
+| Descriptor binds | 3 sets re-bound whenever the dynamic UBO offset or any texture changed | only the changed part (set 0 / sets 1-2), one call when both changed |
+| Motion math | two 4x4 multiplies per flush for `prev_mvp` even when nothing reads it | skipped unless the world pass writes motion vectors (`NZP_VK_WantsMotionVectors`) |
+| GPU timestamps | 2 timestamp writes + query reset + readback every frame | only while `nzp_profile`/`vid_benchmark` is on (`NZP_VK_SetGPUTiming`) |
+| Pipeline cache | written only by a clean shutdown; lost when Android kills the process | also written on background and when a new map loads, if pipelines were created |
+| Frame limiter | CPU `nanosleep` limiter on top of vsync (`cl_maxfps 60` on a 60 Hz panel): the two clocks drift and a frame is repeated now and then | limiter skipped when vsync is on and the cap is >= the display refresh; still used for 30/45 fps, thermal safety and 60 on 90/120 Hz panels |
+| ADPF | none | `APerformanceHint` session via `dlsym` (Android 13+, no-op below), fed with frame work time excluding fence/acquire/present waits |
+| Audio focus | none | `AudioFocusRequest` (API 26+): game audio pauses on focus loss, resumes on gain |
+| Touch actions | `GetStringUTFChars` (heap copy) per button event | `GetStringUTFRegion` into a stack buffer |
+
+`tests/vulkan_draw_bench.cpp` measures only the time spent in `NZP_VK_DrawBuffers` (CPU, host software Vulkan). Numbers from the
+development container, baseline commit vs this change, 1500 indexed draws per frame:
+
+| Scene shape | CPU per draw before | after | vertex / index binds per frame |
+| --- | --- | --- | --- |
+| BSP-like (12-draw texture chains, one MVP) | 0.28 us | 0.11 us | 1500 -> 4 / 1500 -> 1 |
+| entity-like (new texture + MVP every draw) | 0.50 us | 0.35 us | 1500 -> 1500 / 1500 -> 1 |
+
+These are x86 host numbers on a software rasteriser's command recorder. They show that fewer API calls and less copying
+happen; they say nothing about GPU time or FPS on a Mali-G72, where each avoided Vulkan call is costlier than on the host.
+Verify on the device with `nzp_profile 1` (`NZP_VK_STAGES` now also reports `vertex_binds_per_frame` and `index_binds_per_frame`).
+
+Deliberately not done: Swappy (needs the AGDK Maven artifact, which cannot be built or verified here, and a 60 Hz panel with
+FIFO and three swapchain images is already vsync-paced); partial dirty-rectangle lightmap uploads (the ping-pong image pool
+would need per-image version tracking - the saving is a 64 KB copy); coalescing look/move events in atomics (breaks ordering
+against `nativeTouchNeutral` for ~1 us per event).

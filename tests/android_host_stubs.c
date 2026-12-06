@@ -32,3 +32,5 @@ int Android_ProfileEnabled(void){return 0;}
 void Android_RecordFrame(double ms){(void)ms;}
 void Android_RequestLANAddress(void){}
 void Android_RequestLANName(void){}
+int Android_VSyncPacesFrames(int fps_limit){(void)fps_limit;return 0;}
+void Android_ReportFrameWork(double work_ms){(void)work_ms;}

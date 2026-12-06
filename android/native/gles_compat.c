@@ -186,7 +186,8 @@ void NZP_GLES_SetCamera(float znear,float zfar,float fov_y_degrees) {
     NZP_VK_SetCamera(znear,zfar,fov_y_degrees*3.14159265f/180.f);
 }
 static void vk_motion(nzp_vk_uniform *u) {
-    if(cam_cur.valid&&cam_prev.valid&&!memcmp(matrices[1][matrix_depth[1]],cam_cur.proj,64)) {
+    /* prev_mvp costs two 4x4 multiplies per flush and is only read when the world pass writes motion vectors. */
+    if(NZP_VK_WantsMotionVectors()&&cam_cur.valid&&cam_prev.valid&&!memcmp(matrices[1][matrix_depth[1]],cam_cur.proj,64)) {
         float model[16];
         nzp_multiply(model,cam_cur.inv_view,matrices[0][matrix_depth[0]]);
         nzp_multiply(u->prev_mvp,cam_prev.proj_view,model);
