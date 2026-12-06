@@ -46,7 +46,8 @@ public final class LauncherActivity extends Activity {
             if(!DataInstaller.ready(new File(getFilesDir(),"game"))){status.setText("Сначала импортируйте игровые данные.");return;}
             File temporary=new File(preference.getPath()+".tmp");
             try(FileOutputStream output=new FileOutputStream(temporary)){
-                output.write(((graphics.getSelectedItemPosition()+1)+"\n").getBytes("UTF-8")); // 1 Vulkan, 2 GLES2output.getFD().sync();
+                output.write(((graphics.getSelectedItemPosition()+1)+"\n").getBytes("UTF-8")); // 1 Vulkan, 2 GLES2
+                output.getFD().sync(); // was swallowed by the comment above, so the file was renamed without being flushed
             }catch(IOException error){status.setText("Не удалось сохранить API: "+error.getMessage());return;}
             if(!temporary.renameTo(preference)){status.setText("Не удалось применить графический API.");return;}
             status.setText("API сохранён. Нажмите «Играть». Игра сама не переключается на OpenGL: если Vulkan не запустится, она сообщит об ошибке.");
