@@ -38,7 +38,8 @@ target_include_directories(main PRIVATE "${ENGINE}" native "${CMAKE_CURRENT_BINA
 target_compile_definitions(main PRIVATE GLQUAKE PLATFORM_SDL PLATFORM_ANDROID PLATFORM_CONFIRM_IS_ENTER
     PLATFORM_DIRECTORY=sdl PLATFORM_RENDERER=gl MAX_AI_COUNT=24 PLATFORM_USES_GENERIC_GLYPHS
     PLATFORM_SUPPORTS_HIGH_FRAMERATES PLATFORM_SUPPORTS_RUMBLE)
-target_compile_options(main PRIVATE -O2 -fno-strict-aliasing -fvisibility=hidden -Wall -Wno-unused-variable -Wno-unused-but-set-variable)
+# Diagnostic: export engine symbols so dladdr() in crash_report.c can name frames in crash reports.
+target_compile_options(main PRIVATE -O2 -fno-strict-aliasing -fvisibility=default -Wall -Wno-unused-variable -Wno-unused-but-set-variable)
 # SDL loads this symbol using dlsym; do not hide the application's entry point.
 set_source_files_properties("${ENGINE}/platform/sdl/sys_sdl.c" PROPERTIES COMPILE_OPTIONS "-fvisibility=default")
 target_link_options(main PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--no-undefined")
