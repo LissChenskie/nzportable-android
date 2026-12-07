@@ -757,9 +757,9 @@ void CL_RelinkEntities (void)
 				smokeorg[2] += cl.viewheight; // account for beta maps
 				VectorCopy(smokeorg,start);
 
-				right_offset	 = sv_player->v.Flash_Offset[0];
-				up_offset		 = sv_player->v.Flash_Offset[1];
-				forward_offset 	 = sv_player->v.Flash_Offset[2];
+				right_offset	 = CL_PlayerEdict()->v.Flash_Offset[0];
+				up_offset		 = CL_PlayerEdict()->v.Flash_Offset[1];
+				forward_offset 	 = CL_PlayerEdict()->v.Flash_Offset[2];
 				 
 				right_offset	= right_offset/1000;
 				up_offset		= up_offset/1000;
@@ -1055,7 +1055,7 @@ void CL_SendCmd (void)
 		if (!in_disable_analog.value)
 			IN_Move (&cmd);
 
-		move_limit = sv_player->v.maxspeed;
+		move_limit = CL_PlayerEdict()->v.maxspeed;
 
 		if (waypoint_mode.value)
 			move_limit *= 1.5f;

@@ -195,6 +195,7 @@ extern	jmp_buf 	host_abortserver;
 extern	double		host_time;
 
 extern	edict_t		*sv_player;
+edict_t	*CL_PlayerEdict (void);	// never NULL: sv_player, or a zeroed stand-in on a remote client
 
 //===========================================================
 
