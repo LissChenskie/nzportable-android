@@ -31,6 +31,10 @@ struct qsockaddr
 #define NET_MAXMESSAGE		16384
 #define NET_HEADERSIZE		(2 * sizeof(unsigned int))
 #define NET_DATAGRAMSIZE	(MAX_DATAGRAM + NET_HEADERSIZE)
+// Payload of one reliable fragment. MAX_DATAGRAM (8000) would be split into ~6 IP fragments on
+// Wi-Fi (MTU ~1500) and one lost fragment loses the whole packet; 1400 + 8 header + 28 IP/UDP
+// stays under the MTU. Receivers reassemble by the EOM flag, so the size is not negotiated.
+#define NET_FRAGMENT_SIZE	1400
 
 // NetHeader flags
 #define NETFLAG_LENGTH_MASK	0x0000ffff
@@ -42,7 +46,9 @@ struct qsockaddr
 #define NETFLAG_CTL			0x80000000
 
 
-#define NET_PROTOCOL_VERSION	3
+// Bumped to 4: reliable fragments are now NET_FRAGMENT_SIZE bytes and packet lengths are
+// validated. Older builds are rejected cleanly ("Incompatible version") instead of crashing.
+#define NET_PROTOCOL_VERSION	4
 
 // This is the network info/connection protocol.  It is used to find Quake
 // servers, get info about them, and connect to them.  Once connected, the

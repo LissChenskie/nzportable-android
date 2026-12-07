@@ -1193,3 +1193,7 @@ void CL_Init (void)
 	Cmd_AddCommand ("timedemo", CL_TimeDemo_f);
 }
 
+double CL_EffectTime (void)
+{
+	return sv.active ? sv.time : cl.time;
+}

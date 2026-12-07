@@ -64,7 +64,7 @@ int messagesReceived = 0;
 int unreliableMessagesSent = 0;
 int unreliableMessagesReceived = 0;
 
-cvar_t	net_messagetimeout = {"net_messagetimeout","300"};
+cvar_t	net_messagetimeout = {"net_messagetimeout","60"};	// was 300: a dead Wi-Fi link froze the game for 5 minutes
 cvar_t	net_lan_legacy = {"net_lan_legacy","0",true};
 cvar_t	hostname = {"hostname", "UNNAMED"};
 

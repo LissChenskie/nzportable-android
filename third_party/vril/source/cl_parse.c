@@ -401,8 +401,7 @@ void CL_ParseServerInfo (void)
 
 		if (nummodels==MAX_MODELS)
 		{
-			Con_Printf ("Server sent too many model precaches\n");
-			return;
+			Host_EndGame ("Server sent too many model precaches");
 		}
 
 		Q_strncpyz (model_precache[nummodels], str, sizeof(model_precache[nummodels]));
@@ -429,10 +428,9 @@ void CL_ParseServerInfo (void)
 			break;
 		if (numsounds==MAX_SOUNDS)
 		{
-			Con_Printf ("Server sent too many sound precaches\n");
-			return;
+			Host_EndGame ("Server sent too many sound precaches");
 		}
-		strcpy (sound_precache[numsounds], str);
+		Q_strncpyz (sound_precache[numsounds], str, sizeof(sound_precache[numsounds]));
 		S_TouchSound (str);
 		//Con_Printf("%i,",numsounds);
 	}
@@ -472,10 +470,7 @@ void CL_ParseServerInfo (void)
 
 		if (cl.model_precache[i] == NULL)
 		{
-			Con_Printf("Model %s not found\n", model_precache[i]);
-			loading_cur_step++;
-			LoadingScreen_AdvanceProgress();
-			return;
+			Host_EndGame ("Model %s not found", model_precache[i]);
 		}
 		CL_KeepaliveMessage ();
 		loading_cur_step++;
@@ -1018,7 +1013,7 @@ void CL_ParseWeaponFire (void)
 	vec3_t		kick;
 	int recoil_rate = MSG_ReadLong();
 	return_time = recoil_rate > 0 ? 60.0 / recoil_rate : 0;
-	crosshair_spread_time = return_time + sv.time;
+	crosshair_spread_time = return_time + CL_EffectTime();
 
 	kick[0] = MSG_ReadCoord()/5;
 	kick[1] = MSG_ReadCoord()/5;
@@ -1213,21 +1208,21 @@ void CL_ParseServerMessage (void)
 
 		case svc_screenflash:
 			screenflash_color = MSG_ReadByte();
-			screenflash_duration = sv.time + MSG_ReadByte();
+			screenflash_duration = CL_EffectTime() + MSG_ReadByte();
 			screenflash_type = MSG_ReadByte();
 			screenflash_worktime = 0;
-			screenflash_starttime = sv.time;
+			screenflash_starttime = CL_EffectTime();
 
 			if (screenflash_color == SCREENFLASH_COLOR_WHITE && scr_whiteflash.value == 1)
 				screenflash_color = SCREENFLASH_COLOR_BLACK;
 			break;
 
 		case svc_bettyprompt:
-			bettyprompt_time = sv.time + 4;
+			bettyprompt_time = CL_EffectTime() + 4;
 			break;
 
 		case svc_playername:
-			nameprint_time = sv.time + 11;
+			nameprint_time = CL_EffectTime() + 11;
 			strcpy(player_name, MSG_ReadString());
 			break;
 

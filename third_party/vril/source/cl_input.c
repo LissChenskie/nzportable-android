@@ -491,6 +491,10 @@ void CL_Aim_Snap(void)
 	vec3_t distVec, zOrg, pOrg;
 	//32 is v_ofs num
 
+	// Reads server edicts directly: only possible when this process runs the server.
+	if (!sv.active)
+		return;
+
 	bz = sv.edicts;
 
 	int vofs = 32;//32 is actual v_ofs num

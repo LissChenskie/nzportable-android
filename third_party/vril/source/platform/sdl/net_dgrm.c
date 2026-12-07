@@ -179,14 +179,14 @@ int Datagram_SendMessage (qsocket_t *sock, sizebuf_t *data)
 	Q_memcpy(sock->sendMessage, data->data, data->cursize);
 	sock->sendMessageLength = data->cursize;
 
-	if (data->cursize <= MAX_DATAGRAM)
+	if (data->cursize <= NET_FRAGMENT_SIZE)
 	{
 		dataLen = data->cursize;
 		eom = NETFLAG_EOM;
 	}
 	else
 	{
-		dataLen = MAX_DATAGRAM;
+		dataLen = NET_FRAGMENT_SIZE;
 		eom = 0;
 	}
 	packetLen = NET_HEADERSIZE + dataLen;
@@ -213,14 +213,14 @@ int SendMessageNext (qsocket_t *sock)
 	unsigned int	dataLen;
 	unsigned int	eom;
 
-	if (sock->sendMessageLength <= MAX_DATAGRAM)
+	if (sock->sendMessageLength <= NET_FRAGMENT_SIZE)
 	{
 		dataLen = sock->sendMessageLength;
 		eom = NETFLAG_EOM;
 	}
 	else
 	{
-		dataLen = MAX_DATAGRAM;
+		dataLen = NET_FRAGMENT_SIZE;
 		eom = 0;
 	}
 	packetLen = NET_HEADERSIZE + dataLen;
@@ -247,14 +247,14 @@ int ReSendMessage (qsocket_t *sock)
 	unsigned int	dataLen;
 	unsigned int	eom;
 
-	if (sock->sendMessageLength <= MAX_DATAGRAM)
+	if (sock->sendMessageLength <= NET_FRAGMENT_SIZE)
 	{
 		dataLen = sock->sendMessageLength;
 		eom = NETFLAG_EOM;
 	}
 	else
 	{
-		dataLen = MAX_DATAGRAM;
+		dataLen = NET_FRAGMENT_SIZE;
 		eom = 0;
 	}
 	packetLen = NET_HEADERSIZE + dataLen;
@@ -327,6 +327,7 @@ int	Datagram_GetMessage (qsocket_t *sock)
 	struct qsockaddr readaddr;
 	unsigned int	sequence;
 	unsigned int	count;
+	int				got;
 
 	if (!sock->canSend)
 		// The fixed 1.0 s timeout froze reliable traffic for a full second after any
@@ -336,15 +337,15 @@ int	Datagram_GetMessage (qsocket_t *sock)
 
 	while(1)
 	{	
-		length = sfunc.Read (sock->socket, (byte *)&packetBuffer, NET_DATAGRAMSIZE, &readaddr);
+		got = sfunc.Read (sock->socket, (byte *)&packetBuffer, NET_DATAGRAMSIZE, &readaddr);
 
 //	if ((rand() & 255) > 220)
 //		continue;
 
-		if (length == 0)
+		if (got == 0)
 			break;
 
-		if (length == -1)
+		if (got < 0)
 		{
 			Con_Printf("Read error\n");
 			return -1;
@@ -360,7 +361,7 @@ int	Datagram_GetMessage (qsocket_t *sock)
 			continue;
 		}
 
-		if (length < NET_HEADERSIZE)
+		if (got < (int)NET_HEADERSIZE)
 		{
 			shortPacketCount++;
 			continue;
@@ -372,6 +373,15 @@ int	Datagram_GetMessage (qsocket_t *sock)
 
 		if (flags & NETFLAG_CTL)
 			continue;
+
+		// The length in the header is peer controlled. It must cover the header and must not
+		// claim more bytes than actually arrived; otherwise "length - header" wraps around
+		// (unsigned) or the copies below read past the received data.
+		if (length < NET_HEADERSIZE || length > (unsigned int)got)
+		{
+			shortPacketCount++;
+			continue;
+		}
 
 		sequence = BigLong(packetBuffer.sequence);
 		packetsReceived++;
@@ -421,10 +431,10 @@ int	Datagram_GetMessage (qsocket_t *sock)
 				Con_DPrintf("Duplicate ACK received\n");
 				continue;
 			}
-			sock->sendMessageLength -= MAX_DATAGRAM;
+			sock->sendMessageLength -= NET_FRAGMENT_SIZE;
 			if (sock->sendMessageLength > 0)
 			{
-				Q_memcpy(sock->sendMessage, sock->sendMessage+MAX_DATAGRAM, sock->sendMessageLength);
+				Q_memcpy(sock->sendMessage, sock->sendMessage+NET_FRAGMENT_SIZE, sock->sendMessageLength);
 				sock->sendNext = true;
 			}
 			else
@@ -446,9 +456,16 @@ int	Datagram_GetMessage (qsocket_t *sock)
 				receivedDuplicateCount++;
 				continue;
 			}
-			sock->receiveSequence++;
-
 			length -= NET_HEADERSIZE;
+
+			// Reassembly buffers hold NET_MAXMESSAGE bytes; a peer that never sends EOM must not
+			// be able to grow the message past them.
+			if ((unsigned int)sock->receiveMessageLength + length > NET_MAXMESSAGE)
+			{
+				Con_Printf("Reliable message too large, dropping connection\n");
+				return -1;
+			}
+			sock->receiveSequence++;
 
 			if (flags & NETFLAG_EOM)
 			{
@@ -543,7 +560,7 @@ static void Test_Poll(void* unused)
 	while (1)
 	{
 		len = dfunc.Read (testSocket, net_message.data, net_message.maxsize, &clientaddr);
-		if (len < sizeof(int))
+		if (len < (int)sizeof(int))
 			break;
 
 		net_message.cursize = len;
@@ -562,11 +579,11 @@ static void Test_Poll(void* unused)
 			Sys_Error("Unexpected repsonse to Player Info request\n");
 
 		MSG_ReadByte();
-		Q_strcpy(name, MSG_ReadString());
+		Q_strncpyz(name, MSG_ReadString(), sizeof(name));
 		MSG_ReadLong();
 		MSG_ReadLong();
 		MSG_ReadLong();
-		Q_strcpy(address, MSG_ReadString());
+		Q_strncpyz(address, MSG_ReadString(), sizeof(address));
 	}
 
 	testPollCount--;
@@ -664,7 +681,7 @@ static void Test2_Poll(void* unused)
 	name[0] = 0;
 
 	len = dfunc.Read (test2Socket, net_message.data, net_message.maxsize, &clientaddr);
-	if (len < sizeof(int))
+	if (len < (int)sizeof(int))
 		goto Reschedule;
 
 	net_message.cursize = len;
@@ -682,10 +699,10 @@ static void Test2_Poll(void* unused)
 	if (MSG_ReadByte() != CCREP_RULE_INFO)
 		goto Error;
 
-	Q_strcpy(name, MSG_ReadString());
+	Q_strncpyz(name, MSG_ReadString(), sizeof(name));
 	if (name[0] == 0)
 		goto Done;
-	Q_strcpy(value, MSG_ReadString());
+	Q_strncpyz(value, MSG_ReadString(), sizeof(value));
 
 	Con_Printf("%-16.16s  %-16.16s\n", name, value);
 
@@ -852,7 +869,7 @@ static qsocket_t *_Datagram_CheckNewConnections (void)
 	SZ_Clear(&net_message);
 
 	len = dfunc.Read (acceptsock, net_message.data, net_message.maxsize, &clientaddr);
-	if (len < sizeof(int))
+	if (len < (int)sizeof(int))
 		return NULL;
 	net_message.cursize = len;
 
@@ -1019,7 +1036,7 @@ static qsocket_t *_Datagram_CheckNewConnections (void)
 		if (ret >= 0)
 		{
 			// is this a duplicate connection reqeust?
-			if (ret == 0 && net_time - s->connecttime < 2.0)
+			if (ret == 0 && net_time - s->connecttime < (LAN_LEGACY_MODE ? 2.0 : 10.0))
 			{
 				// yes, so send a duplicate reply
 				NZP_LAN_LOG("server: duplicate CCREQ_CONNECT (retry) -> repeating CCREP_ACCEPT");
@@ -1143,7 +1160,7 @@ static void _Datagram_SearchForHosts (qboolean xmit)
 
 	while ((ret = dfunc.Read (dfunc.controlSock, net_message.data, net_message.maxsize, &readaddr)) > 0)
 	{
-		if (ret < sizeof(int))
+		if (ret < (int)sizeof(int))
 			continue;
 		net_message.cursize = ret;
 
@@ -1193,21 +1210,20 @@ static void _Datagram_SearchForHosts (qboolean xmit)
 
 		// add it
 		hostCacheCount++;
-		Q_strcpy(hostcache[n].name, MSG_ReadString());
-		Q_strcpy(hostcache[n].map, MSG_ReadString());
+		Q_strncpyz(hostcache[n].name, MSG_ReadString(), sizeof(hostcache[n].name));
+		Q_strncpyz(hostcache[n].map, MSG_ReadString(), sizeof(hostcache[n].map));
 		hostcache[n].users = MSG_ReadByte();
 		hostcache[n].maxusers = MSG_ReadByte();
 		if (MSG_ReadByte() != NET_PROTOCOL_VERSION)
 		{
-			Q_strcpy(hostcache[n].cname, hostcache[n].name);
-			hostcache[n].cname[14] = 0;
+			Q_strncpyz(hostcache[n].cname, hostcache[n].name, 15);
 			Q_strcpy(hostcache[n].name, "*");
 			Q_strcat(hostcache[n].name, hostcache[n].cname);
 		}
 		Q_memcpy(&hostcache[n].addr, &readaddr, sizeof(struct qsockaddr));
 		hostcache[n].driver = net_driverlevel;
 		hostcache[n].ldriver = net_landriverlevel;
-		Q_strcpy(hostcache[n].cname, dfunc.AddrToString(&readaddr));
+		Q_strncpyz(hostcache[n].cname, dfunc.AddrToString(&readaddr), sizeof(hostcache[n].cname));
 		NZP_LAN_LOG("search: rx CCREP_SERVER_INFO from %s name=%s map=%s users=%d/%d", hostcache[n].cname,
 			hostcache[n].name, hostcache[n].map, hostcache[n].users, hostcache[n].maxusers);
 
@@ -1331,7 +1347,7 @@ static qsocket_t *_Datagram_Connect (char *host)
 					continue;
 				}
 
-				if (ret < sizeof(int))
+				if (ret < (int)sizeof(int))
 				{
 					ret = 0;
 					continue;
@@ -1391,7 +1407,7 @@ static qsocket_t *_Datagram_Connect (char *host)
 	{
 		reason = MSG_ReadString();
 		NZP_LAN_LOG("client: server REJECTED connection: %s", reason);
-		Con_Printf("%s\\n",reason);
+		Con_Printf("%s\n",reason);
 		Q_strncpy(m_return_reason, reason, 31);
 		goto ErrorReturn;
 	}

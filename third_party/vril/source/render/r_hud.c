@@ -1986,7 +1986,7 @@ HUD_ProgressBar(void)
     float progressbar;
 
     if (cl.progress_bar) {
-        progressbar = 100 - ((cl.progress_bar - sv.time) * 10);
+        progressbar = 100 - ((cl.progress_bar - CL_EffectTime()) * 10);
         if (progressbar >= 100)
             progressbar = 100;
         Draw_FillByColor((vid.width) / 2 - 51, vid.height * 0.75 - 1, 102, 5, 0, 0, 0, 100);
@@ -2226,8 +2226,8 @@ HUD_PlayerName(void)
 {
     int alpha = 255;
 
-    if (nameprint_time - sv.time < 1)
-        alpha = (int) ((nameprint_time - sv.time) * 255);
+    if (nameprint_time - CL_EffectTime() < 1)
+        alpha = (int) ((nameprint_time - CL_EffectTime()) * 255);
 
     Draw_ColoredString(70 * vid.scale, vid.height - (70 * vid.scale), player_name, 255, 255, 255, alpha, vid.scale);
 }
@@ -2318,11 +2318,11 @@ HUD_Hitmark(int type)
 {
     if (type == HITMARK_DEATH) {
         hud_hitmarker_type        = HITMARK_DEATH;
-        hud_hitmarker_time        = sv.time + 0.2;
-        hud_hitmarker_ignore_time = sv.time + 0.2;
-    } else if (hud_hitmarker_ignore_time <= sv.time) {
+        hud_hitmarker_time        = CL_EffectTime() + 0.2;
+        hud_hitmarker_ignore_time = CL_EffectTime() + 0.2;
+    } else if (hud_hitmarker_ignore_time <= CL_EffectTime()) {
         hud_hitmarker_type = HITMARK_NORMAL;
-        hud_hitmarker_time = sv.time + 0.3;
+        hud_hitmarker_time = CL_EffectTime() + 0.3;
     }
 }
 
@@ -2334,10 +2334,10 @@ HUD_DrawHitmark(void)
     int color;
     int size;
 
-    if (!cl_hitmarkers.value || hud_hitmarker_time <= sv.time)
+    if (!cl_hitmarkers.value || hud_hitmarker_time <= CL_EffectTime())
         return;
 
-    remaining = (float) (hud_hitmarker_time - sv.time);
+    remaining = (float) (hud_hitmarker_time - CL_EffectTime());
     if (hud_hitmarker_type == HITMARK_DEATH) {
         alpha = remaining * 5.0f;
         color = 191;
@@ -2531,7 +2531,7 @@ HUD_Crosshair(void)
         Draw_FillByColor(cx, 0, 1, vid.height, 255, 0, 0, 128);
         Draw_FillByColor(0, cy, vid.width, 1, 0, 255, 0, 128);
     }
-    if (crosshair_spread_time > sv.time && crosshair_spread_time) {
+    if (crosshair_spread_time > CL_EffectTime() && crosshair_spread_time) {
         cur_spread += 10;
     } else {
         cur_spread -= 4;
@@ -2684,7 +2684,7 @@ HUD_Draw(void)
 
     if (key_dest == key_menu_pause) {
         // Make sure we still draw the screen flash.
-        if (screenflash_duration > sv.time)
+        if (screenflash_duration > CL_EffectTime())
             HUD_Screenflash();
         return;
     }
@@ -2700,13 +2700,13 @@ HUD_Draw(void)
     }
 
     if (cl_cinematic.value) {
-        if (screenflash_duration > sv.time)
+        if (screenflash_duration > CL_EffectTime())
             HUD_Screenflash();
         return;
     }
 
     // We shouldn't draw anything during the game intro fade.
-    if (screenflash_color == SCREENFLASH_COLOR_BLACK && screenflash_duration > sv.time) {
+    if (screenflash_color == SCREENFLASH_COLOR_BLACK && screenflash_duration > CL_EffectTime()) {
         HUD_Screenflash();
         return;
     }
@@ -2715,7 +2715,7 @@ HUD_Draw(void)
         HUD_EndScreen();
 
         // Make sure we still draw the screen flash.
-        if (screenflash_duration > sv.time)
+        if (screenflash_duration > CL_EffectTime())
             HUD_Screenflash();
 
         return;
@@ -2728,22 +2728,22 @@ HUD_Draw(void)
         HUD_Points();
         HUD_Point_Change();
 
-        if (screenflash_duration > sv.time)
+        if (screenflash_duration > CL_EffectTime())
             HUD_Screenflash();
 
         return;
     }
 
-    if (bettyprompt_time > sv.time)
+    if (bettyprompt_time > CL_EffectTime())
         HUD_BettyPrompt();
 
-    if (nameprint_time > sv.time)
+    if (nameprint_time > CL_EffectTime())
         HUD_PlayerName();
 
     HUD_Blood();
     HUD_Crosshair();
     if (cl.stats[STAT_ZOOM] == 2) {
-        if (screenflash_duration > sv.time)
+        if (screenflash_duration > CL_EffectTime())
             HUD_Screenflash();
         return;
     }
@@ -2764,7 +2764,7 @@ HUD_Draw(void)
     }
     HUD_Points();
     HUD_Point_Change();
-    if (hud_maxammo_endtime > sv.time)
+    if (hud_maxammo_endtime > CL_EffectTime())
         HUD_MaxAmmo();
 
     switch (current_gamemode) {
@@ -2775,7 +2775,7 @@ HUD_Draw(void)
     HUD_PlayerDebugInfo();
 
     // This should always come last!
-    if (screenflash_duration > sv.time)
+    if (screenflash_duration > CL_EffectTime())
         HUD_Screenflash();
 } /* HUD_Draw */
 

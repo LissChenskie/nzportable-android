@@ -155,6 +155,19 @@ static void UDP_LogSockError(int op, int fd, int err, const struct qsockaddr *pe
     last_err[op] = err; last_tick[op] = now; suppressed[op] = 0;
 }
 
+/* Errors listed as "transient" must not hide a permanently broken path: if one direction keeps
+ * failing for this long without a single success, report it as fatal so the game drops back to
+ * the menu with a message instead of freezing until net_messagetimeout. */
+enum { UDP_PERSISTENT_FAILURE_MS = 10000 };
+static Uint64 udp_fail_since[UDP_OP_COUNT];
+static void UDP_NoteSuccess(int op) { udp_fail_since[op] = 0; }
+static int UDP_FailedTooLong(int op)
+{
+    Uint64 now = SDL_GetTicks64();
+    if (!udp_fail_since[op]) { udp_fail_since[op] = now; return 0; }
+    return now - udp_fail_since[op] > UDP_PERSISTENT_FAILURE_MS;
+}
+
 /* Discovery broadcast on every real local network. Cellular and tunnel
  * interfaces are skipped: they only waste airtime and can leak packets. */
 static int UDP_SendInterfaceBroadcasts(int socket, byte *buf, int len)
@@ -542,9 +555,15 @@ int UDP_CheckNewConnections (void)
 	if (net_acceptsocket == -1)
 		return -1;
 
-	if (recvfrom(net_acceptsocket, buf, 4096, MSG_PEEK, NULL, NULL) > 0)
+	int ret = (int)recvfrom(net_acceptsocket, buf, 4096, MSG_PEEK, NULL, NULL);
+	if (ret > 0)
 		return net_acceptsocket;
-		
+
+	// A zero-length datagram is never consumed by MSG_PEEK and would sit at the head of the
+	// queue forever, blocking every later connection request. Throw it away.
+	if (ret == 0)
+		recvfrom(net_acceptsocket, buf, sizeof(buf), 0, NULL, NULL);
+
 	return -1;
 }
 
@@ -561,17 +580,25 @@ int UDP_Read (int socket, byte *buf, int len, struct qsockaddr *addr)
 	ret = recvfrom(socket, (char *)buf, len, 0, (struct sockaddr *)addr, (socklen_t*)&addrlen);
 	if (ret == -1) {
 #ifdef PLATFORM_ANDROID
-		// Wi-Fi power save, roaming and hotspot toggling produce transient errors
-		// (ENETUNREACH, ECONNREFUSED...). They mean one lost packet, not a dead
-		// connection; returning -1 made Datagram_GetMessage drop the player.
-		if (errno != EAGAIN && errno != EWOULDBLOCK) UDP_LogSockError(UDP_OP_RECV, socket, errno, NULL);
-		if (LAN_LEGACY_MODE ? (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) : LAN_IsTransientSocketErrno(errno)) return 0;
-		return -1;
-#else
+	// Wi-Fi power save, roaming and hotspot toggling produce transient errors
+	// (ENETUNREACH, ECONNREFUSED...). They mean one lost packet, not a dead
+	// connection; returning -1 made Datagram_GetMessage drop the player.
+	int err = errno;
+	int idle = (err == EAGAIN || err == EWOULDBLOCK || err == EINTR);
+	if (err != EAGAIN && err != EWOULDBLOCK) UDP_LogSockError(UDP_OP_RECV, socket, err, NULL);
+	if (LAN_LEGACY_MODE ? idle : LAN_IsTransientSocketErrno(err)) {
+		if (!LAN_LEGACY_MODE && !idle && UDP_FailedTooLong(UDP_OP_RECV)) return -1;
 		return 0;
-#endif
 	}
-	return ret;
+	return -1;
+#else
+	return 0;
+#endif
+}
+#ifdef PLATFORM_ANDROID
+UDP_NoteSuccess(UDP_OP_RECV);
+#endif
+return ret;
 }
 
 //=============================================================================
@@ -635,14 +662,22 @@ int UDP_Write (int socket, byte *buf, int len, struct qsockaddr *addr)
 	ret = sendto (socket, (const char *)buf, len, 0, (struct sockaddr *)addr, sizeof(struct qsockaddr));
 	if (ret == -1) {
 #ifdef PLATFORM_ANDROID
-		if (errno != EAGAIN && errno != EWOULDBLOCK) UDP_LogSockError(UDP_OP_SEND, socket, errno, addr);
-		if (LAN_LEGACY_MODE ? (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) : LAN_IsTransientSocketErrno(errno)) return 0;
-		return -1;
-#else
+	int err = errno;
+	int idle = (err == EAGAIN || err == EWOULDBLOCK || err == EINTR);
+	if (err != EAGAIN && err != EWOULDBLOCK) UDP_LogSockError(UDP_OP_SEND, socket, err, addr);
+	if (LAN_LEGACY_MODE ? idle : LAN_IsTransientSocketErrno(err)) {
+		if (!LAN_LEGACY_MODE && !idle && UDP_FailedTooLong(UDP_OP_SEND)) return -1;
 		return 0;
-#endif
 	}
-	return ret;
+	return -1;
+#else
+	return 0;
+#endif
+}
+#ifdef PLATFORM_ANDROID
+UDP_NoteSuccess(UDP_OP_SEND);
+#endif
+return ret;
 }
 
 //=============================================================================

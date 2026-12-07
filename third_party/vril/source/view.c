@@ -992,9 +992,9 @@ void DropRecoilKick (void)
 {
 	float	len;
 
-	if (crosshair_spread_time > sv.time)
+	if (crosshair_spread_time > CL_EffectTime())
 		return;
-	float decay_time = fminf((float)host_frametime, (float)(sv.time - crosshair_spread_time));
+	float decay_time = fminf((float)host_frametime, (float)(CL_EffectTime() - crosshair_spread_time));
 	len = VectorNormalize (cl.gun_kick);
 
 	//Con_Printf ("len = %f\n",len);
