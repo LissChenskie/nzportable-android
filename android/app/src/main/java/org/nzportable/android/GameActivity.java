@@ -188,6 +188,6 @@ public final class GameActivity extends SDLActivity {
         boolean finished=isFinishing()&&!isChangingConfigurations();
         if(touch!=null){touch.reset();touch=null;}
         super.onDestroy();
-        if(finished)android.os.Process.killProcess(android.os.Process.myPid());
+        if(finished){LanLog.markCleanExit(this);android.os.Process.killProcess(android.os.Process.myPid());}
     }
 }

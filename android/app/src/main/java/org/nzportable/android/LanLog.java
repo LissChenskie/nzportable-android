@@ -30,12 +30,23 @@ final class LanLog {
 
     private LanLog() { }
 
+    private static File logDir(Activity activity) {
+        return activity.getExternalFilesDir(null) != null ? activity.getExternalFilesDir(null) : activity.getFilesDir();
+    }
+
+    /** The game ends its own process on purpose after a normal exit. Android reports that as SIGNALED/9, which must not be mistaken for a crash. */
+    static void markCleanExit(Activity activity) {
+        try { new FileOutputStream(new File(logDir(activity), "nzp_clean_exit")).close(); } catch (Throwable ignored) { }
+    }
+
     static void init(final Activity activity) {
-        final File dir = activity.getExternalFilesDir(null) != null ? activity.getExternalFilesDir(null) : activity.getFilesDir();
+        final File dir = logDir(activity);
         final File log = new File(dir, "nzp_lan_log.txt"), marker = new File(dir, "nzp_crash_pending");
         try {
             if (log.length() > MAX_FILE) { File old = new File(dir, "nzp_lan_log.old.txt"); old.delete(); log.renameTo(old); }
-            final String exitInfo = previousExit(activity, new File(dir, "nzp_last_exit_ts"));
+            final File cleanExit = new File(dir, "nzp_clean_exit");
+            final String exitInfo = previousExit(activity, new File(dir, "nzp_last_exit_ts"), cleanExit.exists());
+            cleanExit.delete();   // only valid for the run that wrote it
             final boolean crashed = marker.exists() || exitInfo != null;
             // Previous-run state is captured before this run writes anything new.
             final String previous = crashed ? (exitInfo != null ? "SYSTEM EXIT REASON: " + exitInfo + "\n\n" : "")
@@ -62,7 +73,7 @@ final class LanLog {
     }
 
     /** Why Android ended the previous process (API 30+). Null when it exited normally or was already reported. */
-    private static String previousExit(Activity activity, File stamp) {
+    private static String previousExit(Activity activity, File stamp, boolean cleanExit) {
         if (Build.VERSION.SDK_INT < 30) return null;
         try {
             ActivityManager am = (ActivityManager) activity.getSystemService(Activity.ACTIVITY_SERVICE);
@@ -78,7 +89,7 @@ final class LanLog {
                 || r == ApplicationExitInfo.REASON_ANR || r == ApplicationExitInfo.REASON_LOW_MEMORY
                 || r == ApplicationExitInfo.REASON_SIGNALED || r == ApplicationExitInfo.REASON_INITIALIZATION_FAILURE
                 || r == ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE || r == ApplicationExitInfo.REASON_OTHER;
-            if (!abnormal) return null;
+            if (!abnormal || (cleanExit && r == ApplicationExitInfo.REASON_SIGNALED)) return null;
             return "reason=" + r + " " + reasonName(r) + " status=" + info.getStatus() + " importance=" + info.getImportance()
                 + " pss_kb=" + info.getPss() + " rss_kb=" + info.getRss() + " desc=" + info.getDescription();
         } catch (Throwable t) { return null; }
