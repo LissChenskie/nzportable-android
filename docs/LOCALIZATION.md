@@ -1,7 +1,7 @@
 # Language / Язык / Мова
 
 The launcher has a **language button** (a flag, the language name, a drop-down arrow). It lists 🇬🇧 English, 🇷🇺 Русский and 🇺🇦 Українська.
-One choice switches **the launcher, the Android dialogs and the text inside the game**. Without a choice the phone's language is used (ru, uk, otherwise English).
+One choice switches **the launcher, the Android dialogs and the text inside the game**. Without a choice English is used.
 The choice is stored in `files/language.txt`, outside the game folder, so importing the game data again does not lose it.
 
 ## How the game is translated

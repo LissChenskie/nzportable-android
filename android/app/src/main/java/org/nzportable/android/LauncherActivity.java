@@ -31,10 +31,12 @@ public final class LauncherActivity extends Activity {
     /** Language button: flags of the languages, a tap on one switches the launcher and the whole game. */
     private void showLanguages(){
         final String now=Lang.current(this);
-        ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_single_choice,new String[Lang.CODES.length]){
+        String[] labels=new String[Lang.CODES.length];
+        for(int i=0;i<labels.length;i++)labels[i]=Lang.FLAGS[i]+"  "+Lang.NAMES[i];
+        ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_single_choice,labels){
             @Override public android.view.View getView(int position,android.view.View convert,android.view.ViewGroup parent){
                 TextView row=(TextView)super.getView(position,convert,parent);
-                row.setText(Lang.FLAGS[position]+"  "+Lang.NAMES[position]);row.setTextSize(22);row.setMinHeight(96);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setText(getItem(position));row.setTextSize(22);row.setMinHeight(96);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
                 return row;}
         };
         new AlertDialog.Builder(this).setTitle(L("language_title"))

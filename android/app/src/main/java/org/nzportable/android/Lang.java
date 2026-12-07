@@ -19,7 +19,7 @@ public final class Lang {
 
     // The choice itself lives outside game/ so that re-importing the game data cannot lose it.
     private static File choice(Context c){return new File(c.getFilesDir(),"language.txt");}
-    public static String systemDefault(){String l=Locale.getDefault().getLanguage();return l.equals("ru")||l.equals("uk")?l:"en";}
+    public static String systemDefault(){return "en";}   // English until the player picks another language
     public static String current(Context c){
         try(BufferedReader r=new BufferedReader(new FileReader(choice(c)))){String code=r.readLine();if(code!=null&&indexOf(code.trim())>=0)return code.trim();}
         catch(IOException|RuntimeException ignored){}
