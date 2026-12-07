@@ -228,7 +228,7 @@ void CL_KeepaliveMessage (void)
 	static double lastmsg;//BLUBSFIX, this was a float
 	int		ret;
 	sizebuf_t	old;
-	byte		olddata[8192];
+	static byte	olddata[MAX_MSGLEN];	// must match net_message size (NET_MAXMESSAGE), was 8192 -> overflow on big signon messages
 
 	if (sv.active)
 	{
@@ -243,6 +243,8 @@ void CL_KeepaliveMessage (void)
 
 // read messages from server, should just be nops
 	old = net_message;
+	if (old.cursize > MAX_MSGLEN)
+		Host_Error ("CL_KeepaliveMessage: net_message too large (%i)", old.cursize);
 #ifdef PSP_VFPU
 	memcpy_vfpu(olddata, net_message.data, net_message.cursize);
 #else
