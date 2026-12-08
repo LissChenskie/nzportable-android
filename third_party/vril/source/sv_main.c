@@ -861,6 +861,7 @@ static void SV_WritePlayerState (client_t *client, sizebuf_t *msg)
 	VectorCopy (ent->v.ADS_Offset, ps.ads);
 	VectorCopy (ent->v.Flash_Offset, ps.flash_offset);
 	ps.flash_size	= ent->v.Flash_Size;
+	ps.lobby_wait	= sv.paused ? 1.0f : 0.0f;
 	Q_strncpyz (ps.weapon_name, PR_GetString(ent->v.Weapon_Name), sizeof(ps.weapon_name));
 	Q_strncpyz (ps.useprint_touch, PR_GetString(ent->v.useprint_touch), sizeof(ps.useprint_touch));
 
@@ -880,6 +881,7 @@ static void SV_WritePlayerState (client_t *client, sizebuf_t *msg)
 	MSG_WriteFloat (msg, ps.flash_offset[1]);
 	MSG_WriteFloat (msg, ps.flash_offset[2]);
 	MSG_WriteFloat (msg, ps.flash_size);
+	MSG_WriteFloat (msg, ps.lobby_wait);
 	MSG_WriteString (msg, ps.weapon_name);
 	MSG_WriteString (msg, ps.useprint_touch);
 

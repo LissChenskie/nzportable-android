@@ -2672,6 +2672,41 @@ HUD_PlayerDebugInfo(void)
 }
 
 /*
+ * Remote LAN client waiting for the host. While the host sits in the LAN lobby the server is
+ * paused, so the guest would otherwise stare at a black/frozen world. Also covers the short gap
+ * before the first svc_playerstate arrives after joining.
+ */
+static int
+HUD_DrawLANWaiting(void)
+{
+    const char * title = "LAN LOBBY";
+    const char * line  = "WAITING FOR THE HOST TO START THE MATCH...";
+    char         host[80];
+    int          y;
+
+    if (sv.active || cls.state != ca_connected || cls.signon != SIGNONS)
+        return 0;
+    if (cl.ps_received && cl.ps.lobby_wait == 0.0f)
+        return 0;
+
+    Draw_FillByColor(0, 0, vid.width, vid.height, 0, 0, 0, 255);
+
+    y = vid.height / 2 - (int) (24 * vid.scale);
+    Draw_ColoredString((vid.width - getTextWidth((char *) title, vid.scale * 2)) / 2, y,
+                       (char *) title, 255, 255, 0, 255, vid.scale * 2);
+    y += (int) (28 * vid.scale);
+    Draw_ColoredString((vid.width - getTextWidth((char *) line, vid.scale)) / 2, y,
+                       (char *) line, 255, 255, 255, 255, vid.scale);
+    if (cls.netcon && cls.netcon->address[0]) {
+        snprintf(host, sizeof(host), "Connected to %.60s", cls.netcon->address);
+        y += (int) (14 * vid.scale);
+        Draw_ColoredString((vid.width - getTextWidth(host, vid.scale)) / 2, y,
+                           host, 180, 180, 180, 255, vid.scale);
+    }
+    return 1;
+}
+
+/*
  * ===============
  * HUD_Draw
  * ===============
@@ -2688,6 +2723,9 @@ HUD_Draw(void)
             HUD_Screenflash();
         return;
     }
+
+    if (HUD_DrawLANWaiting())
+        return;
 
     scr_copyeverything = 1;
     HUD_DrawCenterPrint();

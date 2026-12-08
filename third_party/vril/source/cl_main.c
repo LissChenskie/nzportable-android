@@ -1212,6 +1212,11 @@ edict_t *CL_PlayerEdict (void)
 {
 	static edict_t	dummy;
 
+	// Listen server: sv_player is whichever client the server processed last, which with
+	// more than one player is NOT the local one (it made host speed/aim follow the guest).
+	// The local player is always the entity the server told us to view.
+	if (sv.active && sv.edicts && cl.viewentity > 0 && cl.viewentity < sv.num_edicts)
+		return EDICT_NUM(cl.viewentity);
 	if (sv_player)
 		return sv_player;
 
@@ -1226,10 +1231,10 @@ edict_t *CL_PlayerEdict (void)
 
 const char *CL_PlayerWeaponName (void)
 {
-	return sv_player ? PR_GetString(sv_player->v.Weapon_Name) : cl.ps.weapon_name;
+	return sv.active ? PR_GetString(CL_PlayerEdict()->v.Weapon_Name) : cl.ps.weapon_name;
 }
 
 const char *CL_PlayerUseprintTouch (void)
 {
-	return sv_player ? PR_GetString(sv_player->v.useprint_touch) : cl.ps.useprint_touch;
+	return sv.active ? PR_GetString(CL_PlayerEdict()->v.useprint_touch) : cl.ps.useprint_touch;
 }

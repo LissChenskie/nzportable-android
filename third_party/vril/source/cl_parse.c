@@ -1319,6 +1319,7 @@ void CL_ParseServerMessage (void)
 			cl.ps.flash_offset[1]	= MSG_ReadFloat ();
 			cl.ps.flash_offset[2]	= MSG_ReadFloat ();
 			cl.ps.flash_size	= MSG_ReadFloat ();
+		cl.ps.lobby_wait	= MSG_ReadFloat ();
 			Q_strncpyz (cl.ps.weapon_name, MSG_ReadString (), sizeof(cl.ps.weapon_name));
 			Q_strncpyz (cl.ps.useprint_touch, MSG_ReadString (), sizeof(cl.ps.useprint_touch));
 			cl.ps_received = 1;

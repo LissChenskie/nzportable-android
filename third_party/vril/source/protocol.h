@@ -176,7 +176,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // Mirror of the QC player-entity fields that client-side code (movement speed, ADS/flash
 // offsets, HUD) reads. A client joined to a remote host has no local player edict or QC VM,
 // so the server sends these explicitly.
-#define svc_playerstate		60		// 10 floats (see nzp_playerstate_t), [string] weapon, [string] touch text
+#define svc_playerstate		60		// 11 floats (see nzp_playerstate_t), [string] weapon, [string] touch text
 typedef struct
 {
 	float	maxspeed;
@@ -185,6 +185,7 @@ typedef struct
 	float	ads[3];
 	float	flash_offset[3];
 	float	flash_size;
+	float	lobby_wait;			// 1 while the server simulation is paused (host still in the LAN lobby)
 	char	weapon_name[48];
 	char	useprint_touch[48];
 } nzp_playerstate_t;
