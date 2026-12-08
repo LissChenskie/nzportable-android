@@ -160,6 +160,10 @@ a("The name other phones see when they search for games.","Имя, которо�
 a("Your name in the game (up to 15 characters).","Ваше имя в игре (до 15 символов).","Ваше ім'я в грі (до 15 символів).")
 a("MAX PLAYERS","МАКС. ИГРОКОВ","МАКС. ГРАВЦІВ"); a("How many players, you included, can be in the game.","Сколько игроков, включая вас, может быть в игре.","Скільки гравців, включно з вами, може бути в грі.")
 a("{} PLAYERS","{} ИГРОКА","{} ГРАВЦІ")
+for _n in range(5, 11):  # 5..10: genitive plural ("5 ИГРОКОВ"); the generic entry above only fits 2..4
+    a("%d PLAYERS" % _n, "%d ИГРОКОВ" % _n, "%d ГРАВЦІВ" % _n)
+a("WAITING FOR THE HOST TO START THE MATCH...","ОЖИДАНИЕ НАЧАЛА МАТЧА ХОСТОМ...","ОЧІКУВАННЯ ПОЧАТКУ МАТЧУ ВІД ХОСТА...")
+a("Host: {}","Хост: {}","Хост: {}"); a("Players: {} / {}","Игроков: {} / {}","Гравців: {} / {}")
 a("Map {}, {}. Tap to join.","Карта {}, {}. Нажмите, чтобы войти.","Мапа {}, {}. Натисніть, щоб увійти.")
 a("Another game version: both phones need the same build.","Другая версия игры: на обоих телефонах нужна одна сборка.","Інша версія гри: на обох телефонах потрібна одна збірка.")
 a("Searching the local network...","Поиск в локальной сети...","Пошук у локальній мережі...")

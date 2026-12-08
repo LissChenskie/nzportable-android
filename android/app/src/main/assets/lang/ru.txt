@@ -233,6 +233,15 @@ Your name in the game (up to 15 characters).	Ваше имя в игре (до 1
 MAX PLAYERS	МАКС. ИГРОКОВ
 How many players, you included, can be in the game.	Сколько игроков, включая вас, может быть в игре.
 {} PLAYERS	{} ИГРОКА
+5 PLAYERS	5 ИГРОКОВ
+6 PLAYERS	6 ИГРОКОВ
+7 PLAYERS	7 ИГРОКОВ
+8 PLAYERS	8 ИГРОКОВ
+9 PLAYERS	9 ИГРОКОВ
+10 PLAYERS	10 ИГРОКОВ
+WAITING FOR THE HOST TO START THE MATCH...	ОЖИДАНИЕ НАЧАЛА МАТЧА ХОСТОМ...
+Host: {}	Хост: {}
+Players: {} / {}	Игроков: {} / {}
 Map {}, {}. Tap to join.	Карта {}, {}. Нажмите, чтобы войти.
 Another game version: both phones need the same build.	Другая версия игры: на обоих телефонах нужна одна сборка.
 Searching the local network...	Поиск в локальной сети...
