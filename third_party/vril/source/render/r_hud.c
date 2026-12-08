@@ -534,7 +534,7 @@ void
 HUD_UsePrint(int index, int cost)
 {
     const char * button;
-    const char * touch = sv_player ? PR_GetString(CL_PlayerEdict()->v.useprint_touch) : "";
+    const char * touch = CL_PlayerUseprintTouch();
 
     if (index < 0 || index >= HUD_USEPRINT_COUNT) {
         Con_Printf("Useprint index %i out of range\n", index);
@@ -2175,7 +2175,7 @@ HUD_Weapon(void)
     int x;
     int y = vid.height - (40 * vid.scale);
 
-    strcpy(str, PR_GetString(CL_PlayerEdict()->v.Weapon_Name));
+    Q_strncpyz(str, (char *)CL_PlayerWeaponName(), sizeof(str));
     if (strcmp(str, last_weapon_name)) {
         Q_strncpyz(last_weapon_name, str, sizeof(last_weapon_name));
         weapon_name_time = Sys_FloatTime() + 3;
@@ -2509,7 +2509,7 @@ HUD_Crosshair(void)
     static int last_weapon = -1;
     static float opacity   = 255;
     int weapon = cl.stats[STAT_ACTIVEWEAPON];
-    int color  = sv_player && CL_PlayerEdict()->v.facingenemy ? 0 : 255;
+    int color  = CL_PlayerEdict()->v.facingenemy ? 0 : 255;
     int spread, pixel_spread, maxspread, thickness, length;
     int cx = vid.width / 2;
     int cy = vid.height / 2;
@@ -2560,8 +2560,8 @@ HUD_Crosshair(void)
         if (moving && (int) crosshair.value == 1 && spread < maxspread)
             spread += (maxspread - spread) * 0.5f;
         if ((int) crosshair.value == 1 && spread > maxspread) spread = maxspread;
-        if (sv_player && CL_PlayerEdict()->v.view_ofs[2] == 8) spread *= 0.80f;
-        else if (sv_player && CL_PlayerEdict()->v.view_ofs[2] == -10) spread *= 0.65f;
+        if (CL_PlayerEdict()->v.view_ofs[2] == 8) spread *= 0.80f;
+        else if (CL_PlayerEdict()->v.view_ofs[2] == -10) spread *= 0.65f;
         crosshair_offset_step += (spread - crosshair_offset_step) * ((int) crosshair.value == 4 ? 0.05f : 0.5f);
         spread       = (int) crosshair_offset_step;
         pixel_spread = (int) (spread * vid.scale);
@@ -2598,7 +2598,7 @@ HUD_GunGame(void)
         sprintf(weapon_id, "You've passed all weapons!");
         sprintf(point_info, "The Winner can choose to End the Game");
     } else {
-        sprintf(weapon_id, "%s [%d/32]", PR_GetString(CL_PlayerEdict()->v.Weapon_Name), cl.stats[STAT_GUNGAME_IDX] + 1);
+        sprintf(weapon_id, "%s [%d/32]", CL_PlayerWeaponName(), cl.stats[STAT_GUNGAME_IDX] + 1);
         sprintf(point_info, "[%d] Score until next Weapon", cl.stats[STAT_GUNGAME_SCOREGOAL]);
     }
 

@@ -102,7 +102,8 @@ char *svc_strings[] =
 	"svc_updatescorestats",
 	"svc_registeruseprint",
 	"svc_hudconfig",
-	[svc_spawnstatic2] = "svc_spawnstatic2"
+	[svc_spawnstatic2] = "svc_spawnstatic2",
+	[svc_playerstate] = "svc_playerstate"
 };
 
 //=============================================================================
@@ -1306,6 +1307,21 @@ void CL_ParseServerMessage (void)
 			break;
 		case svc_spawnstatic2:
 			CL_ParseStatic (true);
+			break;
+		case svc_playerstate:
+			cl.ps.maxspeed		= MSG_ReadFloat ();
+			cl.ps.facingenemy	= MSG_ReadFloat ();
+			cl.ps.view_z		= MSG_ReadFloat ();
+			cl.ps.ads[0]		= MSG_ReadFloat ();
+			cl.ps.ads[1]		= MSG_ReadFloat ();
+			cl.ps.ads[2]		= MSG_ReadFloat ();
+			cl.ps.flash_offset[0]	= MSG_ReadFloat ();
+			cl.ps.flash_offset[1]	= MSG_ReadFloat ();
+			cl.ps.flash_offset[2]	= MSG_ReadFloat ();
+			cl.ps.flash_size	= MSG_ReadFloat ();
+			Q_strncpyz (cl.ps.weapon_name, MSG_ReadString (), sizeof(cl.ps.weapon_name));
+			Q_strncpyz (cl.ps.useprint_touch, MSG_ReadString (), sizeof(cl.ps.useprint_touch));
+			cl.ps_received = 1;
 			break;
 		case svc_temp_entity:
 			CL_ParseTEnt ();

@@ -255,6 +255,10 @@ typedef struct
 // architectually ugly but it works
 	int			light_level;
 #endif
+
+	// replicated QC player fields (svc_playerstate); only used when no local server
+	nzp_playerstate_t	ps;
+	int					ps_received;
 } client_state_t;
 
 
@@ -307,6 +311,8 @@ extern	client_state_t	cl;
 // Clock for client-side effect timers: sv.time on the host, but sv.time stays 0 on a client
 // joined to a remote server (effects would never expire), so use the client's view of time.
 double CL_EffectTime (void);
+const char *CL_PlayerWeaponName (void);
+const char *CL_PlayerUseprintTouch (void);
 
 // FIXME, allocate dynamically
 extern	efrag_t			cl_efrags[MAX_EFRAGS];

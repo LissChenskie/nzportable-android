@@ -840,6 +840,56 @@ void SV_WriteClientdataToMessage (edict_t *ent, sizebuf_t *msg)
 
 /*
 =======================
+SV_WritePlayerState
+
+Replicates the QC fields remote clients need (see nzp_playerstate_t).
+Sent when changed and refreshed every 0.5s since the datagram is unreliable.
+=======================
+*/
+static void SV_WritePlayerState (client_t *client, sizebuf_t *msg)
+{
+	nzp_playerstate_t	ps;
+	edict_t				*ent = client->edict;
+
+	if (!ent)
+		return;
+
+	memset (&ps, 0, sizeof(ps));
+	ps.maxspeed		= ent->v.maxspeed;
+	ps.facingenemy	= ent->v.facingenemy;
+	ps.view_z		= ent->v.view_ofs[2];
+	VectorCopy (ent->v.ADS_Offset, ps.ads);
+	VectorCopy (ent->v.Flash_Offset, ps.flash_offset);
+	ps.flash_size	= ent->v.Flash_Size;
+	Q_strncpyz (ps.weapon_name, PR_GetString(ent->v.Weapon_Name), sizeof(ps.weapon_name));
+	Q_strncpyz (ps.useprint_touch, PR_GetString(ent->v.useprint_touch), sizeof(ps.useprint_touch));
+
+	if (client->ps_valid && sv.time < client->ps_next && !memcmp (&ps, &client->ps_sent, sizeof(ps)))
+		return;
+	if (msg->maxsize - msg->cursize < 160)
+		return;
+
+	MSG_WriteByte (msg, svc_playerstate);
+	MSG_WriteFloat (msg, ps.maxspeed);
+	MSG_WriteFloat (msg, ps.facingenemy);
+	MSG_WriteFloat (msg, ps.view_z);
+	MSG_WriteFloat (msg, ps.ads[0]);
+	MSG_WriteFloat (msg, ps.ads[1]);
+	MSG_WriteFloat (msg, ps.ads[2]);
+	MSG_WriteFloat (msg, ps.flash_offset[0]);
+	MSG_WriteFloat (msg, ps.flash_offset[1]);
+	MSG_WriteFloat (msg, ps.flash_offset[2]);
+	MSG_WriteFloat (msg, ps.flash_size);
+	MSG_WriteString (msg, ps.weapon_name);
+	MSG_WriteString (msg, ps.useprint_touch);
+
+	client->ps_sent = ps;
+	client->ps_valid = true;
+	client->ps_next = sv.time + 0.5;
+}
+
+/*
+=======================
 SV_SendClientDatagram
 =======================
 */
@@ -857,6 +907,7 @@ qboolean SV_SendClientDatagram (client_t *client)
 
 // add the client specific data to the datagram
 	SV_WriteClientdataToMessage (client->edict, &msg);//This should be good now
+	SV_WritePlayerState (client, &msg);
 
 	SV_WriteEntitiesToClient (client->edict, &msg, client->nomap);
 

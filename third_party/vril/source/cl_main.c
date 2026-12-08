@@ -1197,3 +1197,39 @@ double CL_EffectTime (void)
 {
 	return sv.active ? sv.time : cl.time;
 }
+
+/*
+===============
+CL_PlayerEdict
+
+sv_player only exists when this process runs the server. A client joined to a
+remote host has no local player edict (nor QC VM), so client-side code that
+reads player fields (movement speed, ADS/flash offsets, HUD) gets a stand-in
+filled from the server's svc_playerstate. Never returns NULL.
+===============
+*/
+edict_t *CL_PlayerEdict (void)
+{
+	static edict_t	dummy;
+
+	if (sv_player)
+		return sv_player;
+
+	dummy.v.maxspeed		= cl.ps_received ? cl.ps.maxspeed : 190;	// default walk speed until the server tells us
+	dummy.v.facingenemy		= cl.ps.facingenemy;
+	dummy.v.view_ofs[2]		= cl.ps.view_z;
+	VectorCopy (cl.ps.ads, dummy.v.ADS_Offset);
+	VectorCopy (cl.ps.flash_offset, dummy.v.Flash_Offset);
+	dummy.v.Flash_Size		= cl.ps.flash_size;
+	return &dummy;
+}
+
+const char *CL_PlayerWeaponName (void)
+{
+	return sv_player ? PR_GetString(sv_player->v.Weapon_Name) : cl.ps.weapon_name;
+}
+
+const char *CL_PlayerUseprintTouch (void)
+{
+	return sv_player ? PR_GetString(sv_player->v.useprint_touch) : cl.ps.useprint_touch;
+}

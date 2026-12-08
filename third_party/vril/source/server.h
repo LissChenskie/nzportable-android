@@ -112,6 +112,11 @@ typedef struct client_s
 	double			next_scorestats_update;
 // joe, from ProQuake: allow clients to connect if they don't have the map
 	qboolean	nomap;
+
+// last svc_playerstate sent, to send only on change (plus a periodic refresh: datagrams are unreliable)
+	nzp_playerstate_t	ps_sent;
+	qboolean			ps_valid;
+	double				ps_next;
 } client_t;
 
 

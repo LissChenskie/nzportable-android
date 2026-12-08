@@ -23,34 +23,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 edict_t	*sv_player;
 
-/*
-===============
-CL_PlayerEdict
-
-sv_player is only set when this process runs the server. A client joined to
-a remote host has no local player edict, so client-side code (movement speed,
-ADS/flash offsets, HUD) must not dereference sv_player directly: that was a
-NULL pointer crash on the first frame after "begin". Return a zeroed
-stand-in with sane defaults instead.
-===============
-*/
-edict_t *CL_PlayerEdict (void)
-{
-	static edict_t	dummy;
-	static qboolean	inited;
-
-	if (sv_player)
-		return sv_player;
-
-	if (!inited)
-	{
-		memset (&dummy, 0, sizeof(dummy));
-		dummy.v.maxspeed = 190;	// default walk speed; QC-side changes are not replicated
-		inited = true;
-	}
-	return &dummy;
-}
-
 extern	cvar_t	sv_friction;
 cvar_t	sv_edgefriction = {"edgefriction", "2"};
 extern	cvar_t	sv_stopspeed;

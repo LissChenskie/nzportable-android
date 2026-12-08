@@ -46,9 +46,9 @@ struct qsockaddr
 #define NETFLAG_CTL			0x80000000
 
 
-// Bumped to 4: reliable fragments are now NET_FRAGMENT_SIZE bytes and packet lengths are
+// Bumped to 5 (4: fragment size/length checks; 5: svc_playerstate). Was 3. Original note: reliable fragments are now NET_FRAGMENT_SIZE bytes and packet lengths are
 // validated. Older builds are rejected cleanly ("Incompatible version") instead of crashing.
-#define NET_PROTOCOL_VERSION	4
+#define NET_PROTOCOL_VERSION	5
 
 // This is the network info/connection protocol.  It is used to find Quake
 // servers, get info about them, and connect to them.  Once connected, the

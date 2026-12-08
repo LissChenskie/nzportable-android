@@ -173,6 +173,22 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #define svc_spawnstatic2		59		// baseline, [byte] scale, [short] effects
 
+// Mirror of the QC player-entity fields that client-side code (movement speed, ADS/flash
+// offsets, HUD) reads. A client joined to a remote host has no local player edict or QC VM,
+// so the server sends these explicitly.
+#define svc_playerstate		60		// 10 floats (see nzp_playerstate_t), [string] weapon, [string] touch text
+typedef struct
+{
+	float	maxspeed;
+	float	facingenemy;
+	float	view_z;				// view_ofs[2]: crouch/prone detection
+	float	ads[3];
+	float	flash_offset[3];
+	float	flash_size;
+	char	weapon_name[48];
+	char	useprint_touch[48];
+} nzp_playerstate_t;
+
 //
 // client to server
 //
