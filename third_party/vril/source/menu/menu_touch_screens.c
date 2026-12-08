@@ -464,10 +464,11 @@ static void build_lan_create(void) {
     if (it) snprintf(it->value_text, sizeof(it->value_text), "%.15s", Menu_LAN_PlayerName());
     it = tm_add_item(&scr, TM_CHOICE, S_LC_SLOTS, "MAX PLAYERS", "How many players, you included, can be in the game.");
     if (it) {
-        it->choice_count = 3;
-        for (int i = 0; i < 3; i++) { snprintf(it->choice_label[i], sizeof(it->choice_label[i]), "%d PLAYERS", i + 2); it->choice_enabled[i] = 1; }
+        const int nslots = NZP_MAX_LAN_PLAYERS - 1;  /* 2..NZP_MAX_LAN_PLAYERS */
+        it->choice_count = nslots;
+        for (int i = 0; i < nslots; i++) { snprintf(it->choice_label[i], sizeof(it->choice_label[i]), "%d PLAYERS", i + 2); it->choice_enabled[i] = 1; }
         it->choice_current = Menu_LAN_Slots() - 2;
-        if (it->choice_current < 0 || it->choice_current > 2) it->choice_current = 2;
+        if (it->choice_current < 0 || it->choice_current > nslots - 1) it->choice_current = nslots - 1;
         snprintf(it->value_text, sizeof(it->value_text), "%d", it->choice_current + 2);
     }
     it = tm_add_item(&scr, TM_CHOICE, S_LC_DIFF, "DIFFICULTY", "How hard the zombies hit and how fast they come.");

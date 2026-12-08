@@ -2681,8 +2681,8 @@ HUD_DrawLANWaiting(void)
 {
     const char * title = "LAN LOBBY";
     const char * line  = "WAITING FOR THE HOST TO START THE MATCH...";
-    char         host[80];
-    int          y;
+    char         buf[96];
+    int          y, i, total = 0;
 
     if (sv.active || cls.state != ca_connected || cls.signon != SIGNONS)
         return 0;
@@ -2691,21 +2691,38 @@ HUD_DrawLANWaiting(void)
 
     Draw_FillByColor(0, 0, vid.width, vid.height, 0, 0, 0, 255);
 
-    y = vid.height / 2 - (int) (24 * vid.scale);
+    y = (int) (20 * vid.scale);
     Draw_ColoredString((vid.width - getTextWidth((char *) title, vid.scale * 2)) / 2, y,
                        (char *) title, 255, 255, 0, 255, vid.scale * 2);
-    y += (int) (28 * vid.scale);
+    y += (int) (26 * vid.scale);
     Draw_ColoredString((vid.width - getTextWidth((char *) line, vid.scale)) / 2, y,
                        (char *) line, 255, 255, 255, 255, vid.scale);
     if (cls.netcon && cls.netcon->address[0]) {
-        snprintf(host, sizeof(host), "Connected to %.60s", cls.netcon->address);
-        y += (int) (14 * vid.scale);
-        Draw_ColoredString((vid.width - getTextWidth(host, vid.scale)) / 2, y,
-                           host, 180, 180, 180, 255, vid.scale);
+        snprintf(buf, sizeof(buf), "Host: %.60s", cls.netcon->address);
+        y += (int) (12 * vid.scale);
+        Draw_ColoredString((vid.width - getTextWidth(buf, vid.scale)) / 2, y,
+                           buf, 180, 180, 180, 255, vid.scale);
     }
+
+    // Player list: names arrive through the regular svc_updatename messages. Slot 0 is the host.
+    y += (int) (22 * vid.scale);
+    for (i = 0; i < cl.maxclients; i++) {
+        int mine;
+        if (!cl.scores[i].name[0])
+            continue;
+        total++;
+        mine = !strcmp(cl.scores[i].name, cl_name.string);
+        snprintf(buf, sizeof(buf), "%d. %.24s%s%s", i + 1, cl.scores[i].name,
+                 i == 0 ? "  [HOST]" : "", mine ? "  (you)" : "");
+        Draw_ColoredString((vid.width - getTextWidth(buf, vid.scale)) / 2, y, buf,
+                           255, 255, mine ? 0 : 255, 255, vid.scale);
+        y += (int) (11 * vid.scale);
+    }
+    snprintf(buf, sizeof(buf), "Players: %d / %d", total, cl.maxclients);
+    y += (int) (6 * vid.scale);
+    Draw_ColoredString((vid.width - getTextWidth(buf, vid.scale)) / 2, y, buf, 255, 255, 0, 255, vid.scale);
     return 1;
 }
-
 /*
  * ===============
  * HUD_Draw

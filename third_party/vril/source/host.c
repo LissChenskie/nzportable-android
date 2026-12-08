@@ -207,8 +207,9 @@ void	Host_FindMaxClients (void)
 		svs.maxclients = MAX_SCOREBOARD;
 
 	svs.maxclientslimit = svs.maxclients;
-	if (svs.maxclientslimit < 4)
-		svs.maxclientslimit = 4;
+	// 'maxplayers' can never exceed this, so allocate for the LAN maximum up front.
+	if (svs.maxclientslimit < NZP_MAX_LAN_PLAYERS)
+		svs.maxclientslimit = NZP_MAX_LAN_PLAYERS;
 	svs.clients = Hunk_AllocName (svs.maxclientslimit*sizeof(client_t), "clients");
 
 	if (svs.maxclients > 1)

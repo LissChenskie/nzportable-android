@@ -85,7 +85,7 @@ void Menu_LAN_Init(void) {
 }
 
 void Menu_LAN_CycleSlots(void) {
-    lan_slots = lan_slots >= 4 ? 2 : lan_slots + 1;
+    lan_slots = lan_slots >= NZP_MAX_LAN_PLAYERS ? 2 : lan_slots + 1;
     Menu_ResetMenuButtons();
 }
 
@@ -298,7 +298,7 @@ static void Menu_LAN_Create_Draw(void) {
     Menu_DrawString(153,45,lan_line,255,255,255,255,vid.scale,0);
     snprintf(lan_line,sizeof(lan_line),"Nick: %.15s",cl_name.string);
     Menu_DrawString(153,55,lan_line,255,255,0,255,vid.scale,0);
-    snprintf(lan_line,sizeof(lan_line),"Players: %d / 4",lan_slots);
+    snprintf(lan_line,sizeof(lan_line),"Players: %d / %d",lan_slots,NZP_MAX_LAN_PLAYERS);
     Menu_DrawString(153,65,lan_line,255,255,255,255,vid.scale,0);
     snprintf(lan_line,sizeof(lan_line),"Difficulty: %d | Round: %d",(int)sv_difficulty.value,(int)sv_startround.value);
     Menu_DrawString(153,85,lan_line,255,255,255,255,vid.scale,0);
@@ -362,7 +362,7 @@ static void Menu_LAN_Host_Draw(void) {
         n++;
     }
     snprintf(lan_line,sizeof(lan_line),"Connected %d/%d | Free %d",n,svs.maxclients,svs.maxclients-n);
-    Menu_DrawString(153,151,lan_line,255,255,0,255,vid.scale,0);
+    Menu_DrawString(153,(88+n*11+4),lan_line,255,255,0,255,vid.scale,0);
 }
 
 #ifdef PLATFORM_ANDROID
@@ -370,7 +370,7 @@ static void Menu_LAN_Host_Draw(void) {
 const char *Menu_LAN_Status(void) { return lan_status; }
 int Menu_LAN_HasNetwork(void) { const char *best = UDP_BestLocalAddress(); return best && best[0]; }
 int Menu_LAN_Searching(void) { return slistInProgress != 0; }
-void Menu_LAN_SetSlots(int slots) { lan_slots = slots < 2 ? 2 : slots > 4 ? 4 : slots; }
+void Menu_LAN_SetSlots(int slots) { lan_slots = slots < 2 ? 2 : slots > NZP_MAX_LAN_PLAYERS ? NZP_MAX_LAN_PLAYERS : slots; }
 int Menu_LAN_ListCount(void) { return hostCacheCount < HOSTCACHESIZE ? hostCacheCount : HOSTCACHESIZE; }
 /* Returns 1 for a server we can join, 0 for one with another protocol version (shown but not joinable). */
 int Menu_LAN_ListEntry(int i, char *name, int name_size, char *map, int map_size, char *address, int address_size,

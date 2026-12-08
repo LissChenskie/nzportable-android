@@ -236,6 +236,12 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define	MAX_SCOREBOARD		16
 #define	MAX_SCOREBOARDNAME	32
 
+// Players a LAN host can allow (must stay <= MAX_SCOREBOARD).
+#define	NZP_MAX_LAN_PLAYERS	10
+#if NZP_MAX_LAN_PLAYERS > MAX_SCOREBOARD
+#error NZP_MAX_LAN_PLAYERS exceeds MAX_SCOREBOARD
+#endif
+
 #define	SOUND_CHANNELS		8
 
 #include PLATFORM_FILE(common.h)

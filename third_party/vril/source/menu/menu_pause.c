@@ -113,14 +113,16 @@ void Menu_Pause_Draw (void)
             snprintf(entry,sizeof(entry),"LAN HOST  %s:%d",Menu_LAN_Address(),net_hostport);
             Menu_DrawString(175,44,entry,255,255,150,255,vid.scale,0);
             int shown=0;
-            for(int i=0;i<svs.maxclients&&shown<4;i++) {
+            for(int i=0;i<svs.maxclients&&shown<6;i++) {
                 if(!svs.clients[i].active)continue;
                 snprintf(entry,sizeof(entry),"PLAYER %d: %.24s",shown+1,svs.clients[i].name);
                 Menu_DrawString(175,62+shown*13,entry,255,255,255,255,vid.scale,0);
                 shown++;
             }
-            snprintf(entry,sizeof(entry),"%d/%d CONNECTED",shown,svs.maxclients);
-            Menu_DrawString(175,122,entry,255,255,150,255,vid.scale,0);
+            int total=0;
+            for(int i=0;i<svs.maxclients;i++) if(svs.clients[i].active) total++;
+            snprintf(entry,sizeof(entry),"%d/%d CONNECTED",total,svs.maxclients);
+            Menu_DrawString(175,62+shown*13+8,entry,255,255,150,255,vid.scale,0);
         }else {
             Menu_DrawString(175,44,"LAN CLIENT - CONNECTED",255,255,150,255,vid.scale,0);
         }
