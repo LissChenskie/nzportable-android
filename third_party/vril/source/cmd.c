@@ -742,6 +742,23 @@ char *Cmd_CompleteCommand (char *partial)
 	return NULL;
 }
 
+/*
+============
+Cmd_CompleteIterate
+
+Calls cb for every command that starts with partial (console TAB completion).
+============
+*/
+void Cmd_CompleteIterate (char *partial, void (*cb)(char *name, void *ctx), void *ctx)
+{
+	cmd_function_t	*cmd;
+	int				len = strlen(partial);
+
+	for (cmd=cmd_functions ; cmd ; cmd=cmd->next)
+		if (!strncmp (partial, cmd->name, len))
+			cb (cmd->name, ctx);
+}
+
 //===================================================================
 
 /*
@@ -790,7 +807,7 @@ void	Cmd_ExecuteString (char *text, cmd_source_t src)
 		if (src == src_command && cls.state == ca_connected && !cls.demoplayback)
 			Cmd_ForwardToServer ();
 		else
-			Con_Printf ("Command \"%s\" not found, check QC...\n", Cmd_Argv(0));
+			Con_Printf ("Unknown command or variable \"%s\" (TAB completes)\n", Cmd_Argv(0));
 	}
 	
 }

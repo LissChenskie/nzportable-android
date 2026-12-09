@@ -135,6 +135,7 @@ void	Cvar_UnlockAll (void);
 void	Cvar_Init (void);
 
 char	*Cvar_CompleteVariable (char *partial);
+void	Cvar_CompleteIterate (char *partial, void (*cb)(char *name, void *ctx), void *ctx);
 // attempts to match a partial variable name for command line completion
 // returns NULL if nothing fits
 

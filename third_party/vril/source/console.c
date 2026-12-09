@@ -29,6 +29,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <fcntl.h>
 
 #include "nzportable_def.h"
+#ifdef PLATFORM_ANDROID
+#include <SDL.h>
+#endif
 
 int 		con_linewidth;
 
@@ -45,6 +48,16 @@ int			con_x;				// offset in current line for next print
 char		*con_text=0;
 
 cvar_t		con_notifytime = {"con_notifytime","3"};		//seconds
+cvar_t		con_textscale = {"con_textscale","1",true};	// console text size relative to the UI scale
+
+// UI scale used by the console: lets the player trade readability for more lines/columns.
+static float Con_Scale (float base)
+{
+	float f = con_textscale.value;
+	if (f < 0.5f) f = 0.5f;
+	if (f > 2.5f) f = 2.5f;
+	return base * f;
+}
 
 #define	NUM_CON_TIMES 4
 float		con_times[NUM_CON_TIMES];	// realtime time the line was generated
@@ -116,11 +129,17 @@ void Con_ToggleConsole_f (void)
 			Menu_Main_Set ();
 		}
 		console_has_previous_key_dest = false;
+#ifdef PLATFORM_ANDROID
+		SDL_StopTextInput ();
+#endif
 	} else {
 		console_previous_key_dest = key_dest;
 		console_has_previous_key_dest = true;
 		console_enabled = true;
 		key_dest = key_console;
+#ifdef PLATFORM_ANDROID
+		SDL_StartTextInput ();	// soft keyboard up as soon as the console opens
+#endif
 	}
 		
 	SCR_EndLoadingPlaque ();
@@ -191,7 +210,7 @@ void Con_CheckResize (void)
 	int		i, j, width, oldwidth, oldtotallines, numlines, numchars;
 	char	tbuf[CON_TEXTSIZE];
 
-	width = (int)(vid.width / (8 * (vid.scale > 0 ? vid.scale : 1))) - 2;
+	width = (int)(vid.width / (8 * Con_Scale(vid.scale > 0 ? vid.scale : 1))) - 2;
 
 	if (width == con_linewidth)
 		return;
@@ -270,6 +289,7 @@ void Con_Init (void)
 // register our commands
 //
 	Cvar_RegisterVariable (&con_notifytime);
+	Cvar_RegisterVariable (&con_textscale);
 
 	Cmd_AddCommand ("toggleconsole", Con_ToggleConsole_f);
 	Cmd_AddCommand ("messagemode", Con_MessageMode_f);
@@ -651,6 +671,252 @@ void Con_DrawNotify (void)
 		con_notifylines = v;
 }
 
+
+/*
+==============================================================================
+
+TAB COMPLETION
+
+==============================================================================
+*/
+#define CON_MAXMATCH 64
+static char *con_matches[CON_MAXMATCH];
+static int con_nmatches, con_ntotal;
+
+static void Con_CollectMatch (char *name, void *ctx)
+{
+	int i;
+	(void)ctx;
+	for (i = 0; i < con_nmatches; i++)
+		if (!strcmp (con_matches[i], name))
+			return;
+	con_ntotal++;
+	if (con_nmatches < CON_MAXMATCH)
+		con_matches[con_nmatches++] = name;
+}
+
+/*
+================
+Con_TabComplete
+
+One match: complete it. Several: extend to the longest common prefix and list them.
+================
+*/
+void Con_TabComplete (void)
+{
+	char	*line = key_lines[edit_line] + 1;
+	int		len = Q_strlen (line), i, j, common;
+	char	row[160];
+
+	if (len == 0 || strchr (line, ' '))
+		return;
+
+	con_nmatches = con_ntotal = 0;
+	Cmd_CompleteIterate (line, Con_CollectMatch, NULL);
+	Cvar_CompleteIterate (line, Con_CollectMatch, NULL);
+	if (!con_nmatches)
+		return;
+
+	common = Q_strlen (con_matches[0]);
+	for (i = 1; i < con_nmatches; i++)
+	{
+		for (j = 0; j < common && con_matches[i][j] == con_matches[0][j]; j++)
+			;
+		common = j;
+	}
+	if (common > MAXCMDLINE - 3)
+		common = MAXCMDLINE - 3;
+
+	if (con_nmatches == 1)
+	{
+		Q_strncpyz (line, con_matches[0], MAXCMDLINE - 3);
+		key_linepos = 1 + Q_strlen (line);
+		key_lines[edit_line][key_linepos++] = ' ';
+		key_lines[edit_line][key_linepos] = 0;
+		return;
+	}
+
+	if (common > len)
+	{
+		memcpy (line, con_matches[0], common);
+		line[common] = 0;
+		key_linepos = 1 + common;
+	}
+
+	Con_Printf ("%i matches:\n", con_ntotal);
+	row[0] = 0;
+	for (i = 0; i < con_nmatches; i++)
+	{
+		if ((int)strlen (row) + (int)strlen (con_matches[i]) + 2 >= con_linewidth || (int)strlen (row) + (int)strlen (con_matches[i]) + 2 >= (int)sizeof(row))
+		{
+			Con_Printf ("%s\n", row);
+			row[0] = 0;
+		}
+		strcat (row, con_matches[i]);
+		strcat (row, "  ");
+	}
+	if (row[0])
+		Con_Printf ("%s\n", row);
+	if (con_ntotal > con_nmatches)
+		Con_Printf ("... and %i more\n", con_ntotal - con_nmatches);
+}
+
+/*
+================
+Con_MaxBackscroll
+
+How far the scrollback can be pulled up for the current window.
+================
+*/
+int Con_MaxBackscroll (void)
+{
+	int rows = (con_vislines - 16) >> 3;
+	int m = con_totallines - rows - 1;
+	return m < 0 ? 0 : m;
+}
+
+#ifdef PLATFORM_ANDROID
+/*
+==============================================================================
+
+TOUCH CONSOLE: button bar along the bottom, drag the text to scroll
+
+==============================================================================
+*/
+typedef enum { CB_KEYBOARD, CB_TAB, CB_UP, CB_DOWN, CB_PASTE, CB_CLEAR, CB_PGUP, CB_PGDN, CB_SMALLER, CB_BIGGER, CB_CLOSE, CB_COUNT } con_button_t;
+static const char *con_button_label[CB_COUNT] = { "KEYBOARD", "TAB", "UP", "DOWN", "PASTE", "CLEAR", "PGUP", "PGDN", "A-", "A+", "CLOSE" };
+
+static int		con_tb_y, con_tb_h;			// bar position this frame (pixels); h == 0: not shown
+static long long con_touch_id = -1;
+static int		con_touch_origin = -1;		// button the finger went down on
+static int		con_touch_pressed = -1;		// ... and still is over
+static float	con_touch_y0;
+static int		con_touch_scroll0, con_touch_dragging;
+
+static int Con_ButtonAt (float x)
+{
+	int b = (int)(x / ((float)vid.width / CB_COUNT));
+	return b < 0 ? 0 : b >= CB_COUNT ? CB_COUNT - 1 : b;
+}
+
+static void Con_DrawToolbar (int y, int h)
+{
+	int i, bw = (int)vid.width / CB_COUNT;
+
+	con_tb_y = y;
+	con_tb_h = h;
+	Draw_FillByColor (0, y, (int)vid.width, h, 10, 10, 14, 245);
+	for (i = 0; i < CB_COUNT; i++)
+	{
+		int		on = (con_touch_pressed == i);
+		char	*label = (char *)con_button_label[i];
+		int		tw = getTextWidth (label, vid.scale);
+
+		Draw_FillByColor (i * bw + 2, y + 2, bw - 4, h - 4, on ? 110 : 45, on ? 110 : 45, on ? 150 : 62, 255);
+		Draw_ColoredString (i * bw + (bw - tw) / 2, y + (h - (int)(8 * vid.scale)) / 2, label, 255, 255, 255, 255, vid.scale);
+	}
+}
+
+static void Con_ToolbarAction (int b)
+{
+	switch (b)
+	{
+	case CB_KEYBOARD:
+		if (SDL_IsTextInputActive ()) SDL_StopTextInput (); else SDL_StartTextInput ();
+		break;
+	case CB_TAB:	Con_TabComplete (); break;
+	case CB_UP:		Key_Console (K_UPARROW); break;
+	case CB_DOWN:	Key_Console (K_DOWNARROW); break;
+	case CB_PASTE:
+	{
+		char *clip = SDL_GetClipboardText (), *p;
+		if (clip)
+		{
+			for (p = clip; *p && *p != '\n' && *p != '\r'; p++)
+				if (*p >= 32 && *p < 127)
+					Key_Console (*p);
+			SDL_free (clip);
+		}
+		break;
+	}
+	case CB_CLEAR:
+		key_lines[edit_line][1] = 0;
+		key_linepos = 1;
+		break;
+	case CB_PGUP:
+		con_backscroll += ((con_vislines - 16) >> 3) - 2;
+		if (con_backscroll > Con_MaxBackscroll ()) con_backscroll = Con_MaxBackscroll ();
+		break;
+	case CB_PGDN:
+		con_backscroll -= ((con_vislines - 16) >> 3) - 2;
+		if (con_backscroll < 0) con_backscroll = 0;
+		break;
+	case CB_SMALLER:	Cvar_SetValue ("con_textscale", con_textscale.value - 0.15f); break;
+	case CB_BIGGER:		Cvar_SetValue ("con_textscale", con_textscale.value + 0.15f); break;
+	case CB_CLOSE:		Con_ToggleConsole_f (); break;
+	}
+}
+
+/*
+================
+Con_TouchEvent
+
+phase 0 = finger down, 1 = move, 2 = up; x/y in screen pixels.
+Returns true when the event belongs to the console (always, while it is open).
+================
+*/
+qboolean Con_TouchEvent (int phase, long long id, float x, float y)
+{
+	if (key_dest != key_console)
+		return false;
+
+	if (phase == 0)
+	{
+		if (con_touch_id != -1)
+			return true;			// one finger at a time
+		con_touch_id = id;
+		con_touch_y0 = y;
+		con_touch_scroll0 = con_backscroll;
+		con_touch_dragging = 0;
+		con_touch_origin = (con_tb_h > 0 && y >= con_tb_y) ? Con_ButtonAt (x) : -1;
+		con_touch_pressed = con_touch_origin;
+		return true;
+	}
+
+	if (id != con_touch_id)
+		return true;
+
+	if (phase == 1)
+	{
+		if (con_touch_origin >= 0)
+			con_touch_pressed = (y >= con_tb_y && Con_ButtonAt (x) == con_touch_origin) ? con_touch_origin : -1;
+		else
+		{
+			float dy = y - con_touch_y0;
+			if (!con_touch_dragging && (dy > 10 * vid.scale || dy < -10 * vid.scale))
+				con_touch_dragging = 1;
+			if (con_touch_dragging)
+			{
+				// dragging down pulls older text into view
+				con_backscroll = con_touch_scroll0 + (int)(dy / (8 * Con_Scale (vid.scale)));
+				if (con_backscroll > Con_MaxBackscroll ()) con_backscroll = Con_MaxBackscroll ();
+				if (con_backscroll < 0) con_backscroll = 0;
+			}
+		}
+		return true;
+	}
+
+	// finger up
+	if (con_touch_pressed >= 0)
+		Con_ToolbarAction (con_touch_pressed);
+	else if (con_touch_origin < 0 && !con_touch_dragging)
+		SDL_StartTextInput ();		// a tap on the text brings the keyboard back
+	con_touch_id = -1;
+	con_touch_origin = con_touch_pressed = -1;
+	return true;
+}
+#endif /* PLATFORM_ANDROID */
+
 /*
 ================
 Con_DrawConsole
@@ -666,16 +932,27 @@ void Con_DrawConsole (int lines, qboolean drawinput, float scale)
 	char			*text;
 	int				j;
 	
+	int				tb = 0, full = lines;
+
 	if (lines <= 0)
 		return;
+
+	scale = Con_Scale (scale);
+	Con_CheckResize ();		// text size (con_textscale) may have changed
 
 // draw the background
 	Draw_ConsoleBackground (lines);
 	if (!console_enabled && !developer.value)
 		return;
 
+#ifdef PLATFORM_ANDROID
+	con_tb_h = 0;
+	if (drawinput)
+		tb = (int)(24 * vid.scale);		// touch button bar sits under the prompt
+#endif
+
 // Console will look off without this
-	lines = lines/scale;
+	lines = (int)((lines - tb)/scale);
 
 // draw the text
 	con_vislines = lines;
@@ -702,6 +979,11 @@ void Con_DrawConsole (int lines, qboolean drawinput, float scale)
 
 #ifdef PLATFORM_KEYBOARD_OSK
 	Con_DrawOSK();	
+#endif
+
+#ifdef PLATFORM_ANDROID
+	if (tb)
+		Con_DrawToolbar (full - tb, tb);
 #endif
 }
 

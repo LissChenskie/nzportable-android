@@ -42,6 +42,11 @@ void Con_Clear_f (void);
 void Con_DrawNotify (void);
 void Con_ClearNotify (void);
 void Con_ToggleConsole_f (void);
+void Con_TabComplete (void);		// TAB: complete the command/cvar being typed, list ambiguous matches
+int  Con_MaxBackscroll (void);
+#ifdef PLATFORM_ANDROID
+qboolean Con_TouchEvent (int phase, long long id, float x, float y);	// 0 down, 1 move, 2 up; pixels. true = consumed
+#endif
 
 void Con_NotifyBox (char *text);	// during startup for sound / cd warnings
 

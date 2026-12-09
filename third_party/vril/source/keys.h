@@ -204,4 +204,4 @@ void Key_UpdateHoldBindings (void);
 void Key_ClearStates (void);
 void Key_SendText(char *text);
 int Key_StringToKeynum (char *str);
-
+void Key_Console (int key);

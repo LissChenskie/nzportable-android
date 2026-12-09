@@ -512,7 +512,11 @@ int Android_Event(const SDL_Event *event){
                 default:break;
             }
             break;
-        case SDL_FINGERDOWN:case SDL_FINGERUP:case SDL_FINGERMOTION:touch(&event->tfinger);return 1;
+        case SDL_FINGERDOWN:case SDL_FINGERUP:case SDL_FINGERMOTION:
+            if(Con_TouchEvent(event->type==SDL_FINGERDOWN?0:event->type==SDL_FINGERUP?2:1,
+                              (long long)event->tfinger.fingerId,
+                              event->tfinger.x*(float)vid.width,event->tfinger.y*(float)vid.height))return 1;
+            touch(&event->tfinger);return 1;
         case SDL_APP_WILLENTERBACKGROUND:if(foreground)suspend_game();return 1;
         case SDL_APP_DIDENTERFOREGROUND:if(!foreground)resume_game();return 1;
         case SDL_APP_LOWMEMORY:SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,"Android low memory");return 1;

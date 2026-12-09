@@ -92,6 +92,7 @@ qboolean Cmd_Exists (char *cmd_name);
 // used by the cvar code to check for cvar / command name overlap
 
 char 	*Cmd_CompleteCommand (char *partial);
+void	Cmd_CompleteIterate (char *partial, void (*cb)(char *name, void *ctx), void *ctx);
 // attempts to match a partial command for automatic command line completion
 // returns NULL if nothing fits
 

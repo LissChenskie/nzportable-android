@@ -271,6 +271,9 @@ static void SDL_MenuCoordinates(int window_x, int window_y, int *drawable_x, int
 	*drawable_y = window_height > 0 ? window_y * (int)vid.height / window_height : window_y;
 }
 
+static int console_last_char;
+static Uint32 console_last_char_ms;
+
 void Sys_SendKeyEvents(void)
 {
 	SDL_Event event;
@@ -291,8 +294,21 @@ void Sys_SendKeyEvents(void)
 				Con_ToggleConsole_f();
 				break;
 			}
+			if (event.type == SDL_KEYDOWN && key_dest == key_console && event.key.keysym.sym >= 32 && event.key.keysym.sym < 127) {
+				console_last_char = event.key.keysym.sym; console_last_char_ms = SDL_GetTicks();	// a hardware key: its TEXTINPUT would double it
+			}
 			key = SDL_KeyToQuake(event.key.keysym.sym);
 			if (key && !event.key.repeat) Key_Event(key, event.type == SDL_KEYDOWN);
+			break;
+		case SDL_TEXTINPUT:
+			// Soft keyboards and IMEs deliver text rather than key presses.
+			if (key_dest == key_console) {
+				const char *t = event.text.text;
+				if (console_last_char && SDL_GetTicks() - console_last_char_ms < 150 && t[0] &&
+					tolower((unsigned char)t[0]) == tolower(console_last_char)) { t++; }
+				console_last_char = 0;
+				for (; *t; t++) if ((unsigned char)*t >= 32 && (unsigned char)*t < 127) Key_Console((unsigned char)*t);
+			}
 			break;
 		case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP:
 			if (event.type == SDL_MOUSEBUTTONDOWN) { IN_SetActiveDevice(IN_DEVICE_KEYBOARD_MOUSE); Menu_SetInputDevice(IN_DEVICE_KEYBOARD_MOUSE); }

@@ -246,25 +246,8 @@ void Key_Console (int key)
 		return;
 	}
 
-	if (key == K_TAB) {	
-		// command completion
-		cmd = Cmd_CompleteCommand (key_lines[edit_line]+1);
-		if (!cmd)
-			cmd = Cvar_CompleteVariable (key_lines[edit_line]+1);
-		if (cmd)
-		{
-			Q_strcpy (key_lines[edit_line]+1, cmd);
-			key_linepos = Q_strlen(cmd)+1;
-			key_lines[edit_line][key_linepos] = ' ';
-			key_linepos++;
-			key_lines[edit_line][key_linepos] = 0;
-			return;
-		}
-	}
-
-	if (key == '\b' || key == K_LEFTARROW) {
-		if (key_linepos > 1)
-			key_linepos--;
+	if (key == K_TAB) {
+		Con_TabComplete ();
 		return;
 	}
 
@@ -299,9 +282,8 @@ void Key_Console (int key)
 
 	if (key == K_LTRIGGER) {
 		con_backscroll += 2;
-		// Typecasting neccesary for Nspire
-		if (con_backscroll > con_totallines - ((int)vid.height>>3) - 1)
-			con_backscroll = con_totallines - ((int)vid.height>>3) - 1;
+		if (con_backscroll > Con_MaxBackscroll())
+			con_backscroll = Con_MaxBackscroll();
 		return;
 	}
 

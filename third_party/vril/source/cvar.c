@@ -348,6 +348,16 @@ const char *Cvar_VariableString (const char *var_name)
 Cvar_CompleteVariable
 ============
 */
+void Cvar_CompleteIterate (char *partial, void (*cb)(char *name, void *ctx), void *ctx)
+{
+	cvar_t	*cvar;
+	int		len = Q_strlen(partial);
+
+	for (cvar = cvar_vars ; cvar ; cvar = cvar->next)
+		if (!strncmp(partial, cvar->name, len))
+			cb (cvar->name, ctx);
+}
+
 char *Cvar_CompleteVariable(char *partial)
 {
 	cvar_t	*cvar;
