@@ -60,6 +60,9 @@ static qboolean	ED_ParseEpair (void *base, ddef_t *key, char *s);
 cvar_t	nomonsters = {"nomonsters", "0"};
 cvar_t	gamecfg = {"gamecfg", "0"};
 cvar_t	scratch1 = {"scratch1", "0"};
+// 1 = stock Quake behaviour (abort on a QC write to the world entity). Default 0: the write is
+// skipped and logged once, so a QC slip (e.g. the co-op last-stand revive code) does not end the match.
+cvar_t	pr_world_write_fatal = {"pr_world_write_fatal", "0"};
 cvar_t	scratch2 = {"scratch2", "0"};
 cvar_t	scratch3 = {"scratch3", "0"};
 cvar_t	scratch4 = {"scratch4", "0"};
@@ -1478,6 +1481,7 @@ void PR_Init (void)
 	Cvar_RegisterVariable (&nomonsters);
 	Cvar_RegisterVariable (&gamecfg);
 	Cvar_RegisterVariable (&scratch1);
+	Cvar_RegisterVariable (&pr_world_write_fatal);
 	Cvar_RegisterVariable (&scratch2);
 	Cvar_RegisterVariable (&scratch3);
 	Cvar_RegisterVariable (&scratch4);

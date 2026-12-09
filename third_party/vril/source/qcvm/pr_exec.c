@@ -42,6 +42,33 @@ static int			localstack_used;
 
 qboolean	pr_trace;
 dfunction_t	*pr_xfunction;
+
+extern cvar_t pr_world_write_fatal;
+
+/*
+ * A QC write to the world entity. Stock Quake aborts the game (PR_RunError). That is useful to QC
+ * authors but fatal for players, and it is reachable from normal co-op play (last-stand revive
+ * with no valid revivee). Unless pr_world_write_fatal is set, drop the write and report each
+ * offending statement once. Returns true when the caller must skip the store.
+ */
+static qboolean PR_WorldWriteIgnored (dstatement_t *st)
+{
+	static int	seen[16];
+	static int	nseen;
+	int			stmt = (int)(st - pr_statements), i;
+
+	if (pr_world_write_fatal.value)
+		PR_RunError ("assignment to world entity");
+
+	for (i = 0; i < nseen; i++)
+		if (seen[i] == stmt)
+			return true;
+	if (nseen < 16)
+		seen[nseen++] = stmt;
+	Con_Printf ("QC: ignored write to world entity (statement %i in %s)\n", stmt,
+			pr_xfunction ? PR_GetString(pr_xfunction->s_name) : "?");
+	return true;
+}
 int			pr_xstatement;
 
 
@@ -436,14 +463,20 @@ while (1)
 	case OP_STOREF_I:
 		ed = PROG_TO_EDICT(a->edict);
 		if (ed == (edict_t *)sv.edicts && sv.state == ss_active)
-			PR_RunError ("assignment to world entity");
+		{
+			PR_WorldWriteIgnored (st);
+			break;
+		}
 		ptr = (eval_t *)((int *)&ed->v + b->_int);
 		PR_VM_StoreScalar(c, ptr);
 		break;
 	case OP_STOREF_V:
 		ed = PROG_TO_EDICT(a->edict);
 		if (ed == (edict_t *)sv.edicts && sv.state == ss_active)
-			PR_RunError ("assignment to world entity");
+		{
+			PR_WorldWriteIgnored (st);
+			break;
+		}
 		ptr = (eval_t *)((int *)&ed->v + b->_int);
 		PR_VM_StoreVector(c, ptr);
 		break;
