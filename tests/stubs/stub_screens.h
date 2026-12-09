@@ -38,8 +38,9 @@ extern usermap_t custom_maps[];
 extern stockmap_t stock_maps[];
 extern int menu_usermap_image[];
 extern char *current_selected_bsp;
+#define NZP_MAX_LAN_PLAYERS 10   /* nzportable_def.h */
 typedef struct { int active, spawned; char name[16]; } client_t;
-typedef struct { int maxclients; client_t clients[4]; } server_static_t;
+typedef struct { int maxclients; client_t clients[NZP_MAX_LAN_PLAYERS]; } server_static_t;
 typedef struct { int active; char name[64]; } server_t;
 extern server_static_t svs;
 extern server_t sv;
