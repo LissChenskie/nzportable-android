@@ -7,13 +7,52 @@ import shutil
 import subprocess
 import zipfile
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 def run(*args, **kwargs):
     subprocess.run([str(x) for x in args], check=True, **kwargs)
 
+VERSION_NAME = "0.1.0"
+
+def version_code():
+    """Monotonic versionCode so Android accepts every new build as an update.
+
+    NZP_VERSION_CODE overrides it. Default: minutes since the Unix epoch, which is the
+    same for CI and local builds, always grows and stays below Android's 2100000000 limit.
+    """
+    value = os.environ.get("NZP_VERSION_CODE")
+    code = int(value) if value else int(time.time() // 60)
+    if not 1 <= code <= 2100000000:
+        raise SystemExit(f"Invalid versionCode {code}")
+    return code
+
+def signing_config(java, root):
+    """Return (keystore, store_pass, key_pass, alias, stable).
+
+    A STABLE key is required for in-place updates: Android only updates an app when the new
+    APK is signed with the same key as the installed one. Set NZP_KEYSTORE (+ passwords) to
+    use it. Without it a throw-away test key is created, which can NOT update older installs.
+    """
+    ks = os.environ.get("NZP_KEYSTORE")
+    if ks:
+        ks = pathlib.Path(ks)
+        if not ks.is_file():
+            raise SystemExit(f"NZP_KEYSTORE does not exist: {ks}")
+        store = os.environ.get("NZP_KEYSTORE_PASSWORD", "")
+        return ks, store, os.environ.get("NZP_KEY_PASSWORD", store), os.environ.get("NZP_KEY_ALIAS", "nzportable"), True
+    print("WARNING: NZP_KEYSTORE is not set - signing with a throw-away TEST key. "
+          "This APK cannot update an app installed from a build signed with another key.", file=sys.stderr)
+    key = root / "build/android-test.keystore"
+    if not key.exists():
+        run(java / "keytool", "-genkeypair", "-keystore", key, "-storepass", "android", "-keypass", "android",
+            "-alias", "androiddebugkey", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
+            "-dname", "CN=NZPortable Android Test,O=Development,C=US")
+    return key, "android", "android", "androiddebugkey", False
+
 def build(abi, sdk, java, jobs):
+    vcode = version_code()  # computed once so the manifest and the log agree
     ndk = sdk / "ndk/27.2.12479018"
     cmake = sdk / "cmake/3.22.1/bin/cmake"
     native = ROOT / "build" / f"android-{abi}"
@@ -57,7 +96,7 @@ def build(abi, sdk, java, jobs):
     compiled_res = out / "res.zip"
     run(tools / "aapt2", "compile", "--dir", ROOT / "android/app/src/main/res", "-o", compiled_res)
     run(tools / "aapt2", "link", "-I", android_jar, "--manifest", temp_manifest, "--min-sdk-version", "26",
-        "--target-sdk-version", "35", "--version-code", "1", "--version-name", "0.1.0", "-o", unsigned, compiled_res)
+        "--target-sdk-version", "35", "--version-code", str(vcode), "--version-name", VERSION_NAME, "-o", unsigned, compiled_res)
     libraries = {"libmain.so": native / "libmain.so", "libSDL2.so": native / "SDL/libSDL2.so", "libSDL2_mixer.so": native / "SDL_mixer/libSDL2_mixer.so"}
     host_tag = "linux-x86_64" if os.name != "nt" else "windows-x86_64"
     strip = ndk / "toolchains/llvm/prebuilt" / host_tag / "bin/llvm-strip"
@@ -76,14 +115,11 @@ def build(abi, sdk, java, jobs):
                     apk.write(path, "assets/" + path.relative_to(assets).as_posix(), compress_type=zipfile.ZIP_STORED)
     aligned = out / "aligned.apk"
     run(tools / "zipalign", "-f", "-P", "16", "4", unsigned, aligned)
-    key = ROOT / "build/android-test.keystore"
-    if not key.exists():
-        run(java / "keytool", "-genkeypair", "-keystore", key, "-storepass", "android", "-keypass", "android",
-            "-alias", "androiddebugkey", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
-            "-dname", "CN=NZPortable Android Test,O=Development,C=US")
+    key, store_pass, key_pass, alias, stable = signing_config(java, ROOT)
     final = ROOT / "build" / f"nzportable-android-{abi}.apk"
-    run(java / "java", "-jar", tools / "lib/apksigner.jar", "sign", "--ks", key, "--ks-pass", "pass:android",
-        "--key-pass", "pass:android", "--out", final, aligned)
+    run(java / "java", "-jar", tools / "lib/apksigner.jar", "sign", "--ks", key, "--ks-key-alias", alias,
+        "--ks-pass", f"pass:{store_pass}", "--key-pass", f"pass:{key_pass}", "--out", final, aligned)
+    print(f"Signed with {'STABLE release key' if stable else 'throw-away TEST key'}; versionCode={vcode}")
     run(java / "java", "-jar", tools / "lib/apksigner.jar", "verify", "--verbose", final)
     run(tools / "zipalign", "-c", "-P", "16", "4", final)
     print(f"APK: {final}")

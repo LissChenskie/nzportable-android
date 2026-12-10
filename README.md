@@ -31,7 +31,11 @@ Minimum Android API level: **26 (Android 8.0)**. Actual compatibility depends on
 
 **По-русски:** Скачай ARM64 APK, установи его и открой лаунчер. Импортируй полный ZIP с игровыми данными NZPortable, затем нажми **«Играть»**. Для Galaxy A51 сначала используй **OpenGL ES 2.0** — Vulkan пока тестовый.
 
-> APKs are signed using a **development/test key**, not a stable production signing key. If Android rejects an update because its signature differs from an earlier test APK, back up any necessary app data before uninstalling the older version; uninstalling may delete imported files, settings and saves.
+> **Updates / Обновления:** release APKs are signed with one permanent key and every build has a higher `versionCode`, so a new APK installs **over** the old one. The game data, imported maps, `config.cfg`, graphics/language choice and saves live in the app's private storage and are **kept** on update — no need to uninstall or set the game up again.
+>
+> **По-русски:** новая версия ставится поверх старой, данные и настройки сохраняются. **Один раз** придётся удалить сборки до этого обновления (у них была случайная подпись) — дальше удалять ничего не нужно. Не удаляй приложение при обновлении, иначе Android сотрёт данные.
+>
+> *Maintainers:* run `python3 scripts/make_keystore.py` once and add the printed `NZP_KEYSTORE_B64`, `NZP_KEYSTORE_PASSWORD`, `NZP_KEY_ALIAS` as GitHub Actions secrets. Never commit or lose the keystore; a new key means one more forced uninstall.
 
 ## Features
 

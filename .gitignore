@@ -20,3 +20,6 @@ third_party/VulkanMemoryAllocator/
 android/app/libs/retrotouch.aar
 capture.bmp
 capture.tga
+
+*.keystore
+*.jks
