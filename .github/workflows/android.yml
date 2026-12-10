@@ -127,7 +127,13 @@ jobs:
             performance and stability on Galaxy A51 still require physical testing.
             No automatic resolution or graphic quality reduction is introduced.
             
-            APKs are signed with a DEVELOPMENT/TEST key and are NOT production releases.
+            APKs are signed with the permanent release key. New builds install over
+            previous ones and keep the game data, settings and saves.
+            This release is updated in place by each [release-apk] build.
+
+            If you installed a build published before 2026-12-10 (signed with a random
+            test key), uninstall it once; later updates install in place.
+
             Game data are not embedded; import a compatible NZPortable game-data ZIP
             using the launcher when needed. 
             
