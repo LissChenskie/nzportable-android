@@ -51,7 +51,21 @@ jobs:
       - name: Prepare dependencies
         run: python3 scripts/bootstrap.py
       - name: Build optimized APK (import game ZIP on first launch)
-        run: python3 scripts/build_apk.py --abi ${{ matrix.abi }}
+        env:
+          # Permanent signing key: lets users update in place and keep data/settings.
+          # Not available to fork PRs; those builds fall back to a throw-away test key.
+          NZP_KEYSTORE_B64: ${{ secrets.NZP_KEYSTORE_B64 }}
+          NZP_KEYSTORE_PASSWORD: ${{ secrets.NZP_KEYSTORE_PASSWORD }}
+          NZP_KEY_ALIAS: ${{ secrets.NZP_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -n "${NZP_KEYSTORE_B64:-}" ]; then
+            mkdir -p build
+            printf '%s' "$NZP_KEYSTORE_B64" | base64 -d > build/release.keystore
+            export NZP_KEYSTORE="$PWD/build/release.keystore"
+          fi
+          python3 scripts/build_apk.py --abi ${{ matrix.abi }}
+          rm -f build/release.keystore
       - uses: actions/upload-artifact@v4
         with:
           name: nzportable-android-${{ matrix.abi }}
@@ -67,6 +81,14 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Require the permanent signing key
+        env:
+          NZP_KEYSTORE_B64: ${{ secrets.NZP_KEYSTORE_B64 }}
+        run: |
+          if [ -z "${NZP_KEYSTORE_B64:-}" ]; then
+            echo "::error::Secret NZP_KEYSTORE_B64 is missing. A release signed with a random key cannot update existing installs. Run scripts/make_keystore.py and add the secrets."
+            exit 1
+          fi
       - name: Download tested ARM64 APK
         uses: actions/download-artifact@v4
         with:
