@@ -551,22 +551,41 @@ static void panel_lan_host(void *user, const tm_backend *b, int x, int y, int w,
     while (sc > small && b->text_width(b->user, line, sc) > w - 2 * pad) sc--;
     b->text(b->user, x + pad, ty, line, sc, 245, 245, 245, 255);
     ty += 8 * sc + scr.pad;
-    ty += tm_draw_wrapped(b, "Others: FIND LAN GAMES, or CONNECT BY IP with this address.", x + pad, ty, w - 2 * pad, small, scr.pad / 2, 3, 150, 150, 160)
-          * (line_h - scr.pad / 2) + scr.pad;
-    panel_line(b, x + pad, ty, w - 2 * pad, "MAP", Menu_LAN_MapName(), 235, 235, 235);
-    ty += line_h + scr.pad;
-    int count = 0;
-    for (int i = 0; i < svs.maxclients; i++) {
-        char name[20];
-        int ready = 0;
-        if (!Menu_LAN_PlayerInfo(i, name, sizeof(name), &ready)) continue;
-        if (ty + line_h > y + h - 2 * line_h) break;
-        snprintf(line, sizeof(line), "%d. %s", i + 1, name);
-        panel_line(b, x + pad, ty, w - 2 * pad, line, ready ? "READY" : "LOADING", ready ? 90 : 255, ready ? 210 : 255, ready ? 90 : 0);
-        ty += line_h;
-        count++;
+    /* Collect everyone first: the header must adapt to how many rows are needed, and the count
+     * must be the number connected, not the number that happened to fit on screen. */
+    struct { char name[20]; int ready, slot; } pl[16];
+    int n = 0;
+    for (int i = 0; i < svs.maxclients && n < 16; i++) {
+        if (!Menu_LAN_PlayerInfo(i, pl[n].name, sizeof(pl[n].name), &pl[n].ready)) continue;
+        pl[n].slot = i;
+        n++;
     }
-    snprintf(line, sizeof(line), "CONNECTED %d/%d", count, svs.maxclients);
+    const int bottom = y + h - 2 * line_h;                       /* last usable y (keeps the footer line) */
+    const int hint_h = 3 * (line_h - scr.pad / 2) + scr.pad;      /* worst case for the wrapped hint */
+    const int map_h  = line_h + scr.pad;
+    const int rows_with_hint = (bottom - (ty + hint_h + map_h)) / line_h;
+    if (n <= rows_with_hint)                                     /* enough room: keep the help text */
+        ty += tm_draw_wrapped(b, "Others: FIND LAN GAMES, or CONNECT BY IP with this address.", x + pad, ty, w - 2 * pad, small, scr.pad / 2, 3, 150, 150, 160)
+              * (line_h - scr.pad / 2) + scr.pad;
+    panel_line(b, x + pad, ty, w - 2 * pad, "MAP", Menu_LAN_MapName(), 235, 235, 235);
+    ty += map_h;
+    int rows_fit = (bottom - ty) / line_h;
+    if (rows_fit < 1) rows_fit = 1;
+    const int cols = n > rows_fit ? 2 : 1;                       /* too many for one column: use two */
+    const int per_col = cols == 2 ? (n + 1) / 2 : (n > 0 ? n : 1);
+    const int col_w = (w - 2 * pad) / cols;
+    int hidden = 0;
+    for (int k = 0; k < n; k++) {
+        const int col = k / per_col, row = k % per_col;
+        if (row >= rows_fit || col >= cols) { hidden++; continue; }
+        if (cols == 2) snprintf(line, sizeof(line), "%d. %.9s", pl[k].slot + 1, pl[k].name);
+        else           snprintf(line, sizeof(line), "%d. %s", pl[k].slot + 1, pl[k].name);
+        const char * st = cols == 2 ? (pl[k].ready ? "OK" : "...") : (pl[k].ready ? "READY" : "LOADING");
+        panel_line(b, x + pad + col * col_w, ty + row * line_h, col_w - (cols == 2 ? pad : 0), line, st,
+                   pl[k].ready ? 90 : 255, pl[k].ready ? 210 : 255, pl[k].ready ? 90 : 0);
+    }
+    if (hidden > 0) snprintf(line, sizeof(line), "CONNECTED %d/%d (+%d MORE)", n, svs.maxclients, hidden);
+    else            snprintf(line, sizeof(line), "CONNECTED %d/%d", n, svs.maxclients);
     ptext(b, x + pad, y + h - 2 * pad - 8 * small, line, small, 255, 255, 0);
 }
 static void build_lan_host(void) {
