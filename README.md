@@ -1,109 +1,343 @@
 # NZPortable Android
 
 [![Android APK CI](https://github.com/LissChenskie/nzportable-android/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/LissChenskie/nzportable-android/actions/workflows/android.yml)
-[![Experimental release](https://img.shields.io/badge/release-v0.1.0--android--20261029-orange)](https://github.com/LissChenskie/nzportable-android/releases/tag/v0.1.0-android-20261029)
+[![Experimental release](https://img.shields.io/badge/release-experimental-orange)](https://github.com/LissChenskie/nzportable-android/releases)
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](third_party/vril/LICENSE)
 
-An **experimental native Android port** of [Nazi Zombies: Portable (NZ:P)](https://github.com/nzp-team/nzportable), built on the [Vril Engine](https://github.com/nzp-team/vril-engine), SDL2, OpenGL ES 2.0 and an optional Vulkan 1.1 renderer.
+An **experimental native Android port** of [Nazi Zombies: Portable (NZ:P)](https://github.com/nzp-team/nzportable), powered by the [Vril Engine](https://github.com/nzp-team/vril-engine), SDL2, a native OpenGL ES 2.0 renderer and a native Vulkan 1.1 renderer.
 
-The primary optimization/testing target is the **Samsung Galaxy A51 LTE** (Exynos 9611 / Mali-G72 MP3). The port keeps the original game/server logic and QuakeC VM instead of emulating a PC executable.
+The port retains the original game logic, QuakeC virtual machine and networking architecture rather than emulating a PC executable.
 
-> **Development status:** The CI builds and automated host graphics tests pass. On-device FPS, battery consumption, temperature, fog correctness across all maps and complete gameplay compatibility are **not yet verified**. Vulkan is experimental; **Auto selects OpenGL ES 2.0**. This project does **not** promise 60 or 120 FPS on the Galaxy A51.
+The primary optimization and testing target is the **Samsung Galaxy A51 LTE** (Exynos 9611 / Mali-G72 MP3). The project focuses on native-resolution rendering, configurable graphics quality, mobile controls, local multiplayer and performance diagnostics.
 
-## Download / Скачать APK
+> **Development status:** Android builds, automated renderer tests and host-side integration tests are available. LAN cooperative gameplay has also been tested in a real three-player local-network session. Compatibility, performance, battery consumption and visual correctness still need broader testing across Android devices and GPU drivers. No universal FPS target is guaranteed.
 
-**Current experimental release: [NZPortable Android — 29 October 2026](https://github.com/LissChenskie/nzportable-android/releases/tag/v0.1.0-android-20261029)**
+## Download
+
+**Current experimental builds: [GitHub Releases](https://github.com/LissChenskie/nzportable-android/releases)**
+
+Choose the APK matching your device:
 
 | Download | Devices | Notes |
 | --- | --- | --- |
-| **[Android ARM64 APK](https://github.com/LissChenskie/nzportable-android/releases/download/v0.1.0-android-20261029/nzportable-android-arm64-v8a.apk)** | Samsung Galaxy A51 and other compatible 64-bit Android devices | Recommended build |
-| [Android ARMv7 APK](https://github.com/LissChenskie/nzportable-android/releases/download/v0.1.0-android-20261029/nzportable-android-armeabi-v7a.apk) | Compatible 32-bit Android devices | Alternative build |
-| [SHA256 checksums](https://github.com/LissChenskie/nzportable-android/releases/download/v0.1.0-android-20261029/SHA256SUMS.txt) | Both APKs | Integrity verification |
+| ARM64 (`arm64-v8a`) | Compatible 64-bit Android devices | Recommended |
+| ARMv7 (`armeabi-v7a`) | Compatible 32-bit Android devices | Alternative |
 
 Minimum Android API level: **26 (Android 8.0)**. Actual compatibility depends on the device and graphics drivers.
 
-**Installation / Установка:**
+### Installation
 
-1. Download the **ARM64 APK** for the Galaxy A51 and install it.
-2. Open the NZPortable launcher. Tap **«Импортировать игровые данные из ZIP»** and select a complete, compatible PC NZPortable game-data ZIP. It must contain the `nzp` game folder and `progs.dat`. **The release APK does not include the game data.**
-3. Leave the renderer on **«Авто (проверенный OpenGL ES 2.0)»** and press **«Играть»**.
-4. To try Vulkan, choose **«Vulkan 1.1 (тестовый)»**, tap **«Применить графический API»**, then launch the game. If Vulkan fails to initialize, the port can fall back to GLES2.
+1. Download and install the APK matching your device. ARM64 is recommended for modern devices.
+2. Launch NZPortable.
+3. Tap **Import game data from ZIP** and select a compatible NZPortable PC game-data archive. The archive must contain the `nzp` game folder and `progs.dat`.
+4. Choose a graphics API in the launcher if necessary, then press **Play**.
 
-**По-русски:** Скачай ARM64 APK, установи его и открой лаунчер. Импортируй полный ZIP с игровыми данными NZPortable, затем нажми **«Играть»**. Для Galaxy A51 сначала используй **OpenGL ES 2.0** — Vulkan пока тестовый.
+**Graphics API:** Vulkan 1.1 is the default renderer. OpenGL ES 2.0 can be selected manually for devices where Vulkan is unavailable or performs poorly. The game does not automatically switch to GLES2 if Vulkan initialization fails.
 
-> **Updates / Обновления:** release APKs are signed with one permanent key and every build has a higher `versionCode`, so a new APK installs **over** the old one. The game data, imported maps, `config.cfg`, graphics/language choice and saves live in the app's private storage and are **kept** on update — no need to uninstall or set the game up again.
->
-> **По-русски:** новая версия ставится поверх старой, данные и настройки сохраняются. **Один раз** придётся удалить сборки до этого обновления (у них была случайная подпись) — дальше удалять ничего не нужно. Не удаляй приложение при обновлении, иначе Android сотрёт данные.
->
-> *Maintainers:* run `python3 scripts/make_keystore.py` once and add the printed `NZP_KEYSTORE_B64`, `NZP_KEYSTORE_PASSWORD`, `NZP_KEY_ALIAS` as GitHub Actions secrets. Never commit or lose the keystore; a new key means one more forced uninstall.
+The release APK does **not** include game data. Users must import their own compatible game-data archive.
+
+### Updating
+
+Release APKs use a permanent signing key and increasing `versionCode` values. New versions can be installed over existing installations.
+
+Imported game data, custom maps, settings, language preferences and saves are stored in the application's private storage and are preserved during normal updates.
+
+Builds signed before the permanent release key was introduced may require a one-time uninstall before installing a newer release. Uninstalling removes application data.
 
 ## Features
 
-| Area | Implemented |
+| Area | Implementation |
 | --- | --- |
-| **Rendering** | Native GLES2 backend; optional Vulkan 1.1 backend with fallback to GLES2 |
-| **Graphics quality** | Native display resolution by default; user-selectable render scale/resolution, native-resolution UI, existing textures and effects |
-| **Performance** | Batched geometry, cached GLES/Vulkan draw state, static BSP GPU buffers, optimized texture uploads, reduced temporary allocations and Vulkan staging memory reclamation |
-| **Lighting and fog** | Dynamic lightmaps and fog; Vulkan combined lightmapped BSP fog fix (still needs device-side visual validation) |
-| **Controls** | Touch movement, camera swipes, fire/aim/reload/use/jump/weapon swap/melee/grenade/sprint/menu; SDL controller support |
-| **LAN co-op** | Host over Wi-Fi or a phone hotspot; browse LAN servers or connect by IP; separate server name and editable player nickname (up to 15 characters) |
-| **Custom maps** | Launcher button **«Импортировать карту (ZIP)»** imports community maps from the NZ:P Map Releases board (Install Standard ZIPs); validated, never overwrites stock files, removable via **«Мои карты»** - see [docs/CUSTOM_MAPS.md](docs/CUSTOM_MAPS.md) |
-| **Map selection** | Built-in and user maps as a scrollable card grid with STOCK / USER / RANDOM on a side rail; every other menu (cooperative, bios, credits, key bindings) is a touch screen too, see [docs/TOUCH_MENU.md](docs/TOUCH_MENU.md) |
-| **Language** | Launcher button with flags (English / Русский / Українська) switches the launcher and the whole game text - see [docs/LOCALIZATION.md](docs/LOCALIZATION.md) |
-| **Android lifecycle** | Audio, pause/resume handling, input reset, app-private game-data import |
-| **Mobile performance** | Mali-oriented Vulkan shaders and pre-rotation, hotspot-aware LAN networking, big.LITTLE thread placement, optional FSR-2.2-class temporal upscaling (Arm ASR) - see [docs/MOBILE_PERFORMANCE_AND_COOP.md](docs/MOBILE_PERFORMANCE_AND_COOP.md); not yet measured on a device |
-| **Profiling** | Renderer performance counters, Vulkan CPU-stage diagnostics and offscreen benchmark CSV |
+| **Native Android port** | Android application using the Vril Engine, SDL2 and native code |
+| **Graphics APIs** | Native Vulkan 1.1 and OpenGL ES 2.0 renderers |
+| **Rendering resolution** | Native display resolution by default; optional user-selected 3D render scale |
+| **Upscaling** | FSR 1.0, FSR Lite and Arm ASR where supported |
+| **Motion blur** | Multiple presets and custom settings, including camera and movement blur |
+| **Touch controls** | Movement, camera, firing, aiming, reloading, interaction, jumping, weapon switching, melee, grenades and sprint |
+| **Touch-layout editing** | Editable touch layout and dynamic joystick zone/size |
+| **Menus** | Redesigned touch-oriented main, pause, map selection, cooperative, lobby, settings, character and credits screens |
+| **Settings UI** | Dedicated touch-friendly settings screen with categories, sliders, switches and selection sheets |
+| **LAN co-op** | Host and join local games over Wi-Fi or a mobile hotspot; server discovery and direct IP connection |
+| **Custom maps** | Import and manage community maps using ZIP archives |
+| **Localization** | English, Russian and Ukrainian |
+| **Controllers** | SDL gamepad/controller support |
+| **Diagnostics** | FPS and performance logging, renderer counters, Vulkan timing diagnostics and benchmark CSV output |
+| **Android lifecycle** | Pause/resume handling, input reset, audio management and private game-data storage |
 
-Graphics and performance presets are user choices. They are **not** evidence of achieved frame rate. See [Vulkan implementation and measurements](docs/VULKAN_ANDROID.md) and the [fog, co-op and memory fixes](docs/A51_COOP_MAP_FOG_FIXES.md).
+Graphics presets and performance options are configurable features, not guarantees of a particular frame rate.
 
-## Local multiplayer / Кооператив
+## Graphics and rendering
 
-1. Connect phones to the **same Wi-Fi network**, or connect other phones to the host's **mobile hotspot**.
-2. On the host: **COOPERATIVE → CREATE LAN GAME**. Set **PLAYER NICK**, server name, player slots and map. Start the host/lobby.
-3. On joining phones: **COOPERATIVE → PLAYER NICK**, then **FIND LAN GAMES**. Use **CONNECT BY IP** if discovery does not find the host.
-4. Both host and clients need compatible game data and a working local network connection.
+### Vulkan 1.1
 
-The nickname identifies the **player**; the server name identifies the **hosted game**. LAN discovery depends on the local network and hotspot configuration. Not all devices or hotspot modes allow peer-to-peer connections.
+The port includes a native Vulkan renderer. It uses Vulkan directly rather than translating OpenGL through GL4ES, ANGLE or Zink.
 
-## Custom maps / Пользовательские карты
+Implemented rendering features include:
 
-Download a map ZIP from the [Map Releases](https://github.com/nzp-team/nzportable/discussions/categories/map-releases) board (ideally one labelled *Meets Install Standard*), then in the launcher tap **«Импортировать карту (ZIP)»** and pick the file. The map shows up under **USER** in the in-game map select the next time the game starts. **«Мои карты»** lists and removes imported maps. Only BSP version 29/30 maps are supported and stock game files are never overwritten; details in [docs/CUSTOM_MAPS.md](docs/CUSTOM_MAPS.md).
+- BSP world geometry and static GPU meshes.
+- Brush models, animated models and textures.
+- Particles, sprites, water and sky.
+- Alpha discard and ordered blending.
+- Linear, exponential and exponential-squared fog.
+- Dynamic and animated lightmap updates.
+- Native-resolution menus and HUD with optional scaled 3D rendering.
+- Cached pipelines, descriptors and draw state.
+- Vulkan resource lifetime management and staging-buffer reuse.
 
-**По-русски:** скачайте ZIP карты из раздела Map Releases, в лаунчере нажмите **«Импортировать карту (ZIP)»** — карта появится во вкладке **USER** при выборе карты (после перезапуска игры).
+Vulkan is the default graphics API. It is still experimental, and driver compatibility and performance vary between devices. If Vulkan cannot initialize, select GLES2 manually from the launcher.
 
-## GLES2 vs. Vulkan
+### OpenGL ES 2.0
 
-- **OpenGL ES 2.0** is the recommended renderer on the Galaxy A51 until Vulkan is proven faster and equally stable on physical hardware.
-- **Vulkan 1.1** uses native Vulkan calls (not GL4ES/ANGLE/Zink); it is available for testing and may have lower or less stable FPS on some Mali drivers.
-- The Vulkan path includes fixes for combined BSP lightmap fog, redundant draw state changes, uniform reuse, contiguous RGBA8 texture uploads and idle staging-buffer cleanup.
-- Use the **same map, camera, game settings, device temperature and resolution** when comparing APIs. The available offscreen benchmark does not measure actual displayed FPS.
+The GLES2 renderer remains available as an alternative for devices with problematic Vulkan drivers or better GLES2 performance.
 
-The current code does **not** silently downscale the image merely to raise an FPS counter. Lower resolutions and FPS caps can be selected explicitly; the UI remains at native resolution when the 3D scene is voluntarily scaled.
+The two renderers share the engine's rendering frontend and game logic, but use separate graphics backends.
+
+### Resolution and image quality
+
+The default 3D rendering resolution is the device's native display resolution.
+
+Users can explicitly select a lower 3D render scale. The interface and HUD remain at native display resolution.
+
+The port does not silently reduce resolution, texture quality, draw distance or other graphics settings to improve an FPS counter.
+
+### Upscaling
+
+Available upscaling options depend on the device and graphics API:
+
+- **FSR 1.0** — spatial upscaling.
+- **FSR Lite** — a lightweight Vulkan upscaling path intended for lower-end hardware.
+- **Arm ASR** — an optional temporal upscaling implementation based on Arm's FSR 2.2-class technology.
+
+Arm ASR is compiled for **ARM64 (`arm64-v8a`) only**. It is not included in the ARMv7 build.
+
+Upscaling can have a substantial performance cost on some mobile GPUs. It should be benchmarked on the target device rather than assumed to improve performance.
+
+### Motion blur
+
+Motion blur is implemented as an optional rendering effect.
+
+Available modes:
+
+- Off
+- Low
+- Medium
+- High
+- Ultra
+- Custom
+
+Custom settings include intensity, camera blur, movement blur, sample count, quality and effect resolution.
+
+The effect is disabled by default. The available features depend on the active renderer:
+
+- Vulkan supports camera and movement blur.
+- GLES2 supports the camera component; movement blur requires Vulkan.
+
+The settings are available in the dedicated **BLUR** category of the touch settings screen. Unsupported options are marked unavailable.
+
+## Touch interface
+
+The Android port includes a redesigned touch-oriented menu system rather than relying exclusively on the original desktop-style menus.
+
+### Menus
+
+The redesigned interface covers:
+
+- Main menu and pause menu.
+- Map selection with a scrollable card grid.
+- Cooperative menu and LAN server browser.
+- Host lobby and game settings.
+- Character bios and credits.
+- Key bindings.
+- Video, audio, controls, accessibility and advanced settings.
+
+### Settings screen
+
+The settings interface uses a category rail and a scrollable list of large touch-friendly controls.
+
+It includes switches, sliders, selection sheets, contextual descriptions and disabled states for options unavailable on the current device or renderer.
+
+Settings are grouped into:
+
+- Video
+- Motion blur
+- Audio
+- Controls
+- Accessibility
+- Advanced
+
+### Touch controls and layout editor
+
+The gameplay overlay supports movement, camera input and the main gameplay actions.
+
+The touch-layout editor allows the player to adjust the positions of touch controls. The dynamic joystick also has its own editor for changing its zone and size.
+
+The dynamic joystick configuration is saved between sessions.
+
+## Local multiplayer / LAN co-op
+
+NZPortable Android supports cooperative multiplayer over a local network.
+
+A host can create a game while other players discover it or connect directly by IP address.
+
+**A real three-player local-network session has been tested successfully.** This confirms that the cooperative mode can work beyond the automated UDP transport tests. However, compatibility with every Android device, router and hotspot configuration has not been established.
+
+### How to play
+
+1. Connect the devices to the same Wi-Fi network, or enable a mobile hotspot on the host device.
+2. Install the same compatible game-data version on every device.
+3. On the host, open **COOPERATIVE → CREATE LAN GAME**.
+4. Configure the server name, player slots, difficulty, round and map.
+5. Open the LAN lobby.
+6. On the other devices, open **COOPERATIVE → FIND LAN GAMES**.
+7. Select the host's game. If discovery does not work, use **CONNECT BY IP** and enter the host's local IPv4 address.
+8. The host can start the match after players join.
+
+The player nickname and hosted server name are configured separately.
+
+### Networking implementation
+
+The port uses the Vril/Quake UDP networking architecture.
+
+- Local authoritative game server.
+- UDP networking on port `26000`.
+- LAN server discovery using broadcast packets.
+- Direct connection using `IPv4[:port]`.
+- Wi-Fi and Android hotspot network handling.
+- Support for 2–4 player slots.
+- Host lobby with connected-player information.
+- No external account, cloud server or internet connection required for local play.
+
+All devices should use compatible game data, maps and `progs.dat`.
+
+### Known LAN limitations
+
+- Automatic reconnection with restoration of player state is not implemented.
+- Game-data and map compatibility are not fully negotiated between peers.
+- Some hotspot configurations may block peer-to-peer traffic or broadcast discovery.
+- Long-session stability and behavior under unreliable network conditions need broader testing.
+- A successful three-player session does not guarantee compatibility with every device combination.
+
+More technical details: [LAN multiplayer documentation](docs/LAN_MULTIPLAYER.md).
+
+## Custom maps
+
+Community maps can be imported from ZIP archives.
+
+1. Download a compatible map archive from the [NZ:P Map Releases board](https://github.com/nzp-team/nzportable/discussions/categories/map-releases).
+2. Open the Android launcher.
+3. Select **Import map (ZIP)**.
+4. Choose the archive.
+5. Start the game and select the map from the **USER** category.
+
+The launcher also provides **My Maps** for managing and removing imported maps.
+
+Only BSP version 29/30 maps are supported. Imported maps are validated, and stock game files are not overwritten.
+
+See [Custom maps documentation](docs/CUSTOM_MAPS.md).
+
+## Localization
+
+The launcher and game support:
+
+- English
+- Russian
+- Ukrainian
+
+The language can be changed from the launcher. The selected language applies to both the launcher and the game interface.
+
+See [Localization documentation](docs/LOCALIZATION.md).
+
+## Performance and diagnostics
+
+The port includes several performance-oriented changes:
+
+- Batched geometry and cached rendering state.
+- Static BSP GPU buffers.
+- Optimized texture uploads.
+- Reduced temporary allocations.
+- Vulkan descriptor and staging-resource reuse.
+- Mali-oriented Vulkan shader paths.
+- Optional Vulkan pre-rotation.
+- Big.LITTLE-aware thread placement.
+- Performance counters and renderer diagnostics.
+
+The project also includes an offscreen renderer benchmark and CSV output for analyzing frame submission, CPU timings and available Vulkan GPU timings.
+
+**Important:** Offscreen benchmark results are not the same as displayed FPS. Host software-renderer performance does not predict performance on a physical Mali GPU.
+
+### Thermal behavior
+
+Android thermal status is monitored. Critical and emergency thermal states can apply FPS safety limits.
+
+The port does not automatically lower world resolution or graphics quality as a thermal-management measure.
+
+### Comparing renderers
+
+When comparing GLES2 and Vulkan, use:
+
+- The same device.
+- The same map and camera position.
+- The same resolution and graphics settings.
+- Similar device temperature.
+- The same gameplay or recorded demo.
+
+Do not use a single FPS reading as proof that one renderer is universally faster.
+
+See [Mobile performance and co-op](docs/MOBILE_PERFORMANCE_AND_COOP.md) and [Vulkan documentation](docs/VULKAN_ANDROID.md).
 
 ## Build from source
 
-Required: Python 3.11+, Git, JDK 17, Android SDK platform **35**, build-tools **35.0.0**, NDK **27.2.12479018**, CMake **3.22.1**, and Ninja. Configure `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) and `JAVA_HOME`.
+### Requirements
+
+- Python 3.11+
+- Git
+- JDK 17
+- Android SDK platform 35
+- Android build-tools 35.0.0
+- Android NDK 27.2.12479018
+- CMake 3.22.1
+- Ninja
+
+Configure `ANDROID_HOME` or `ANDROID_SDK_ROOT` and `JAVA_HOME`.
+
+### Build
 
 ```bash
 python3 scripts/bootstrap.py
 python3 scripts/build_apk.py --abi arm64-v8a
-# Optional second architecture:
+```
+
+To build the ARMv7 version:
+
+```bash
 python3 scripts/build_apk.py --abi armeabi-v7a
 ```
 
-Outputs are placed under `build/nzportable-android-<abi>.apk`. Install a locally signed APK using:
+APK outputs are placed under:
+
+```text
+build/nzportable-android-<abi>.apk
+```
+
+Install a locally built APK:
 
 ```bash
 adb install -r build/nzportable-android-arm64-v8a.apk
 ```
 
-The normal CI/direct-SDK build expects the user to import game data from a ZIP on first launch. For a local developer build with pinned test data, see `python3 scripts/bootstrap.py --with-data`; the upstream nightly archive may change, in which case the recorded checksum must be reviewed rather than bypassed.
+The standard CI build expects the user to import game data on first launch. A local developer build can optionally include pinned test data:
 
-Android Studio can also open `android/` after bootstrap. The repository includes an Android Gradle build path alongside the direct SDK APK builder.
+```bash
+python3 scripts/bootstrap.py --with-data
+```
 
-## Testing and profiling
+If the upstream nightly archive changes, its recorded checksum must be reviewed rather than bypassed.
 
-The GitHub Actions [Android APK workflow](.github/workflows/android.yml) runs host tests, Vulkan rendering/validation tests, and `arm64-v8a`/`armeabi-v7a` builds. The release workflow publishes tested APK artifacts and SHA-256 sums.
+Android Studio can also open the `android/` project after bootstrap.
+
+## Testing
+
+The GitHub Actions [Android APK workflow](.github/workflows/android.yml) runs automated tests and builds both supported Android ABIs.
 
 On a Linux host with the required Mesa/EGL/GLES dependencies:
 
@@ -112,22 +346,62 @@ sh tests/run_host_tests.sh
 sh tests/run_vulkan_tests.sh
 ```
 
-For real-device diagnostics on Windows PowerShell with `adb` available:
+The test suite includes:
+
+- GLES/EGL rendering tests.
+- Vulkan validation and rendering tests.
+- Fog, blending and texture tests.
+- Touch menu layout and interaction tests.
+- Touch settings integration tests.
+- LAN endpoint parsing and UDP transport tests.
+- Game-data ZIP validation and installer tests.
+- APK packaging and ABI checks.
+
+Automated host tests do not replace testing on physical Android hardware.
+
+For device diagnostics on Windows with ADB:
 
 ```powershell
 powershell -File scripts/profile-a51.ps1 -Seconds 1800
 ```
 
-Enable the in-game performance log and test the same scene on both renderers. Review CPU/GPU timings, 1% lows, device temperatures and memory use. **Host software-renderer performance does not predict Mali-G72 performance.**
+## Known limitations and outstanding work
 
-Known limitations and outstanding checks: Android device-specific Vulkan driver issues, reliable touch/UI sizing across different aspect ratios, LAN interoperability on varied hotspots, graphical parity in all maps, sustained thermals and battery impact. A touch-layout editor and broader physical-device qualification remain future work.
+The project is experimental. Areas that still need broader qualification include:
 
-More details: [Android implementation](docs/ANDROID_PORT.md) · [Vulkan backend](docs/VULKAN_ANDROID.md) · [A51 fog/LAN/menu fixes](docs/A51_COOP_MAP_FOG_FIXES.md).
+- Vulkan driver compatibility across different Android GPUs.
+- Performance and power consumption on physical devices.
+- Sustained thermal behavior during long sessions.
+- Visual parity across all maps and effects.
+- Touch layout comfort and UI scaling across different screen sizes.
+- LAN interoperability across different routers and hotspot implementations.
+- Long-session multiplayer stability.
+- Controller compatibility across different Android devices.
+
+A feature being implemented or passing a host-side test does not automatically mean it has been qualified on every Android device.
+
+## Documentation
+
+- [Android implementation](docs/ANDROID_PORT.md)
+- [Vulkan renderer](docs/VULKAN_ANDROID.md)
+- [LAN multiplayer](docs/LAN_MULTIPLAYER.md)
+- [Touch menus and settings](docs/TOUCH_MENU.md)
+- [Custom maps](docs/CUSTOM_MAPS.md)
+- [Localization](docs/LOCALIZATION.md)
+- [Mobile performance and co-op](docs/MOBILE_PERFORMANCE_AND_COOP.md)
 
 ## Upstream, credits and license
 
-NZPortable Android is an **unofficial experimental port**. Original NZ:P, Vril, Quake-derived code and third-party components belong to their respective authors. Upstream sources: [NZ:P](https://github.com/nzp-team/nzportable), [Vril Engine](https://github.com/nzp-team/vril-engine) and [FTEQW](https://github.com/nzp-team/fteqw).
+NZPortable Android is an **unofficial experimental port**.
 
-Vril's code and SDL backend are included at revisions recorded in [dependencies.lock.json](dependencies.lock.json). Original notices and the [GPL license](third_party/vril/LICENSE) are retained. The port code is GPL-2.0-or-later; vendored libraries keep their own license terms. Game data and assets remain subject to their original copyrights and are **not relicensed or bundled with the release APK**.
+Original NZ:P, Vril Engine, Quake-derived code and third-party components belong to their respective authors.
 
-Additional project provenance: [upstream hub README](docs/UPSTREAM_HUB.md).
+Upstream projects:
+
+- [NZPortable](https://github.com/nzp-team/nzportable)
+- [Vril Engine](https://github.com/nzp-team/vril-engine)
+- [FTEQW](https://github.com/nzp-team/fteqw)
+
+Vril source revisions are recorded in [dependencies.lock.json](dependencies.lock.json). Original notices and license files are retained.
+
+The port code is licensed under **GPL-2.0-or-later**. Vendored libraries retain their own licenses. Game data and assets remain subject to their original copyrights and are not relicensed or bundled with the release APK.
