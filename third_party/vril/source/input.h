@@ -65,9 +65,10 @@ void IN_PlatformMove(usercmd_t *cmd);
 
 #ifdef PLATFORM_SUPPORTS_GYRO
 qboolean IN_PlatformGetGyro(float *x, float *y);
+#endif
+
 qboolean IN_AutoSemiEnabled(void);
 qboolean IN_ToggleADSEnabled(void);
-#endif
 
 #ifdef PLATFORM_SUPPORTS_RUMBLE
 void IN_StartRumble(int low_frequency, int high_frequency, int duration);

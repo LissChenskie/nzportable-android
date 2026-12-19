@@ -28,6 +28,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define SAVE_VALUE_LIMIT 1000000
 #define LOCKER_SAVE_FIELDS 5
 
+void COM_CreatePath(char *path);
+
 /* Android fork: these two helpers live in newer upstream common/sys code. */
 static qboolean COM_BuildFilePath(char *path, size_t size, const char *dir, const char *relative)
 {
