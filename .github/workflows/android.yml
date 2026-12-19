@@ -108,8 +108,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0-android-20261029
-          name: NZPortable Android - 2026-10-29 (experimental)
+          tag_name: rl.1.1
+          name: NZPortable Android rl.1.1 (experimental)
           target_commitish: ${{ github.sha }}
           draft: false
           prerelease: true
