@@ -738,7 +738,7 @@ HUD_Configure(int index, const char * value)
     image_t * picture = NULL;
     image_t loaded;
 
-    if (strlen(value) >= 64) return;
+    if (strlen(value) >= 128) return;
 
     if (index == 0) {
         if (!strcmp(value, "cw")) {

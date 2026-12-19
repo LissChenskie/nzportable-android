@@ -4363,8 +4363,9 @@ void PF_HUDToast(void)
 	MSG_WriteString(&sv.reliable_datagram, (char *)text);
 }
 
-#define MAX_HUD_CONFIGS 35
-static char pr_hudconfig[MAX_HUD_CONFIGS][64];
+#define MAX_HUD_CONFIGS 64
+#define MAX_HUD_CONFIG_LEN 128
+static char pr_hudconfig[MAX_HUD_CONFIGS][MAX_HUD_CONFIG_LEN];
 static qboolean pr_hudconfig_set[MAX_HUD_CONFIGS];
 
 void PR_ClearHUDConfig(void)
@@ -4376,8 +4377,25 @@ void PF_HUDConfig(void)
 {
 	int index = G_FLOAT(OFS_PARM0);
 	const char *value = G_STRING(OFS_PARM1);
-	if (index < 0 || index >= MAX_HUD_CONFIGS || strlen(value) >= sizeof(pr_hudconfig[0]))
-		PR_RunError("Invalid HUD configuration");
+	static qboolean warned_index, warned_len;
+
+	/* Be lenient like the client: a newer/modded progs may register HUD
+	 * slots or paths this engine does not know. Skip them instead of
+	 * aborting worldspawn with "Invalid HUD configuration". */
+	if (index < 0 || index >= MAX_HUD_CONFIGS) {
+		if (!warned_index) {
+			Con_Printf("nzp_hudconfig: ignoring unsupported HUD index %d\n", index);
+			warned_index = true;
+		}
+		return;
+	}
+	if (strlen(value) >= MAX_HUD_CONFIG_LEN) {
+		if (!warned_len) {
+			Con_Printf("nzp_hudconfig: ignoring over-long value for HUD index %d\n", index);
+			warned_len = true;
+		}
+		return;
+	}
 	snprintf(pr_hudconfig[index], sizeof(pr_hudconfig[index]), "%s", value);
 	pr_hudconfig_set[index] = true;
 }
