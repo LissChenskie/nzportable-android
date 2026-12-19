@@ -58,7 +58,6 @@ void SV_Init (void)
 	extern	cvar_t	sv_stopspeed;
 	extern	cvar_t	sv_maxspeed;
 	extern	cvar_t	sv_accelerate;
-	extern	cvar_t	sv_idealpitchscale;
 	extern	cvar_t	sv_aim;
 
 	Cvar_RegisterVariable (&sv_maxvelocity);
@@ -68,7 +67,6 @@ void SV_Init (void)
 	Cvar_RegisterVariable (&sv_stopspeed);
 	Cvar_RegisterVariable (&sv_maxspeed);
 	Cvar_RegisterVariable (&sv_accelerate);
-	Cvar_RegisterVariable (&sv_idealpitchscale);
 	Cvar_RegisterVariable (&sv_aim);
 	Cvar_RegisterVariable (&sv_nostep);
 	Cvar_RegisterVariable (&pm_stepdown);
@@ -199,6 +197,8 @@ void SV_StartSound (edict_t *entity, int channel, char *sample, int volume,
 		field_mask |= SND_FOLLOW;
 	if (flags & SOUNDFLAG_NODISTANCE)
 		field_mask |= SND_NODISTANCE;
+	if (flags & SOUNDFLAG_KEEP_INAUDIBLE)
+		field_mask |= SND_KEEP_INAUDIBLE;
 
 // directed messages go only to the entity the are targeted on
 	MSG_WriteByte (&sv.datagram, svc_sound);
@@ -383,7 +383,6 @@ void SV_CheckForNewClients (void)
 		net_activeconnections++;
 	}
 }
-
 
 
 /*
@@ -722,7 +721,6 @@ void SV_WriteClientdataToMessage (edict_t *ent, sizebuf_t *msg)
 //
 // send the current viewpos offset from the view entity
 //
-	SV_SetIdealPitch ();		// how much to look up / down ideally
 
 // a fixangle might get lost in a dropped packet.  Oh well.
 	if ( ent->v.fixangle )
@@ -738,8 +736,6 @@ void SV_WriteClientdataToMessage (edict_t *ent, sizebuf_t *msg)
 	if (ent->v.view_ofs[2] != DEFAULT_VIEWHEIGHT)
 		bits |= SU_VIEWHEIGHT;
 
-	if (ent->v.idealpitch)
-		bits |= SU_IDEALPITCH;
 
 	if (ent->v.perks)
 		bits |= SU_PERKS;
@@ -782,17 +778,19 @@ void SV_WriteClientdataToMessage (edict_t *ent, sizebuf_t *msg)
 
 // send the data
 
+	MSG_WriteByte(msg, svc_updatestat);
+	MSG_WriteByte(msg, STAT_EQUIPMENT);
+	MSG_WriteLong(msg, (int)PR_GetEdictFloat(ent, "equipment_state"));
+
 	MSG_WriteByte (msg, svc_clientdata);
 	MSG_WriteShort (msg, bits);
 
 	if (bits & SU_VIEWHEIGHT)
 		MSG_WriteChar (msg, ent->v.view_ofs[2]);
 
-	if (bits & SU_IDEALPITCH)
-		MSG_WriteChar (msg, ent->v.idealpitch);
 
 	if (bits & SU_PERKS)
-		MSG_WriteLong (msg, ent->v.perks);
+		MSG_WriteShort (msg, ent->v.perks);
 
 	for (i=0 ; i<3 ; i++)
 	{
@@ -823,8 +821,7 @@ void SV_WriteClientdataToMessage (edict_t *ent, sizebuf_t *msg)
 	MSG_WriteByte (msg, ent->v.weapon);
 	MSG_WriteByte (msg, pr_global_struct->rounds);
 	MSG_WriteByte (msg, pr_global_struct->rounds_change);
-	MSG_WriteByte (msg, ent->v.x2_icon);
-	MSG_WriteByte (msg, ent->v.insta_icon);
+	MSG_WriteShort (msg, ent->v.powerup_icons);
 	MSG_WriteByte (msg, ent->v.progress_bar);
 	MSG_WriteShort (msg, SV_ModelIndex(PR_GetString(ent->v.weapon2model)));
 	MSG_WriteByte (msg, ent->v.weapon2skin);
@@ -925,6 +922,20 @@ qboolean SV_SendClientDatagram (client_t *client)
 	}
 
 	return true;
+}
+
+void SV_WriteEquipmentStats(client_t *client, qboolean force)
+{
+	for (int i = 0; i < MAX_PLAYER_EQUIPMENT; i++) {
+		eval_t *field = GETEDICTFIELDVALUE(client->edict, eval_equipment_hud[i]);
+		int value = field ? (int)field->_float : 0;
+		if (!force && value == client->old_equipment_hud[i])
+			continue;
+		MSG_WriteByte(&client->message, svc_updatestat);
+		MSG_WriteByte(&client->message, STAT_EQUIPMENT_FIRST + i);
+		MSG_WriteLong(&client->message, value);
+		client->old_equipment_hud[i] = value;
+	}
 }
 
 /*
@@ -1058,6 +1069,7 @@ void SV_SendClientMessages (void)
 
 		if (host_client->spawned)
 		{
+			SV_WriteEquipmentStats(host_client, false);
 			if (!SV_SendClientDatagram (host_client))
 				continue;
 		}
@@ -1519,7 +1531,6 @@ void SV_RestartServer (void)
 	Load_Waypoint ();
 	Con_DPrintf ("Server restarted.\n");
 }
-
 
 
 //ZOMBIE AI THINGS BELOVE THIS!!!

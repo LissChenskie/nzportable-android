@@ -33,11 +33,11 @@ cvar_t	waypoint_mode = {"waypoint_mode", "0", false};// waypoint mode active
 cvar_t	autosave_waypoint = {"autosave_waypoint", "0", false};// waypoint mode active
 cvar_t	cl_name = {"_cl_name", "player", true};
 cvar_t  cl_truelightning = {"cl_truelightning", "1", true};
+cvar_t 	vid_ultrawide_limiter = {"vid_ultrawide_limiter", "0", true};
 cvar_t	cl_shownet = {"cl_shownet","0"};	// can be 0, 1, or 2
 cvar_t	cl_nolerp = {"cl_nolerp","0"};
 cvar_t	cl_lightning_zadjust = {"cl_lightning_zadjust", "0", true};
 
-cvar_t	lookspring = {"lookspring","0", true};
 cvar_t	lookstrafe = {"lookstrafe","0", true};
 cvar_t	sensitivity = {"sensitivity","3", true};
 cvar_t	in_tolerance = {"tolerance","0.25", true};
@@ -57,9 +57,11 @@ cvar_t	in_anub_mode = {"in_anub_mode", "0", true};
 
 cvar_t 	cl_hitmarkers = {"cl_hitmarkers", "1", true};
 cvar_t 	cl_colorblind = {"cl_colorblind", "0", true};
+cvar_t  cl_equipmenthud = {"cl_equipmenthud", "0", true};
 cvar_t 	cl_textopacity = {"cl_textopacity", "0.20", true};
 cvar_t 	cl_cinematic = {"cl_cinematic", "0", true};
-cvar_t 	vid_ultrawide_limiter = {"vid_ultrawide_limiter", "0", true};
+
+cvar_t 	vid_ui_aspect = {"vid_ui_aspect", "2", true};
 cvar_t 	cl_crosshairdot = {"cl_crosshairdot", "0", true};
 cvar_t 	scr_serverstopwatch = {"scr_serverstopwatch", "0", true};
 cvar_t 	scr_playerdebuginfo = {"scr_playerdebuginfo", "0", true};
@@ -142,6 +144,8 @@ CL_ClearState
 */
 void CL_ClearState (void)
 {
+	CL_ResetLocalSaveSession();
+	CL_EquipmentReset();
 	if (!sv.active)
 		Host_ClearMemory ();
 
@@ -177,6 +181,9 @@ This is also called on Host_Error, so it shouldn't cause any errors
 */
 void CL_Disconnect (void)
 {
+	CL_SavePending(true);
+	CL_ResetLocalSaveSession();
+	CL_EquipmentReset();
 // stop sounds (especially looping!)
 	S_StopAllSounds (true);
 
@@ -213,8 +220,6 @@ void CL_Disconnect_f (void)
 	if (sv.active)
 		Host_ShutdownServer (false);
 }
-
-
 
 
 /*
@@ -551,7 +556,7 @@ vec3_t 	mdlflag_poweruprotate_startangles;
 vec3_t 	mdlflag_poweruprotate_differenceangles;
 vec3_t 	mdlflag_poweruprotate_currentangles;
 
-double 	last_puframetime = 0.0;
+float 	last_puframetime = 0.0f;
 
 /*
 ===============
@@ -687,22 +692,27 @@ void CL_RelinkEntities (void)
 		if (ent->forcelink)
 		{	// the entity was not updated in the last message
 			// so move to the final spot
+			ent->translate_start_time = ent->rotate_start_time = 0;
 			VectorCopy (ent->msg_origins[0], ent->origin);
 			VectorCopy (ent->msg_angles[0], ent->angles);
 		}
 		else
 		{	// if the delta is large, assume a teleport and don't lerp
+			qboolean teleport = false;
 			f = frac;
 			for (j=0 ; j<3 ; j++)
 			{
 				delta[j] = ent->msg_origins[0][j] - ent->msg_origins[1][j];
 				if (delta[j] > 100 || delta[j] < -100)//blubs check here for interpolating zombies
-					f = 1;		// assume a teleportation, not a motion
+				{
+					f = 1;
+					teleport = true;
+				}
 			}
 
 		// fenix@io.com: model transform interpolation
         // interpolation should be reset in the event of a large delta
-            if (f >= 1)
+            if (teleport)
             {
 				//ent->frame_start_time     = 0;
 				ent->translate_start_time = 0;
@@ -996,7 +1006,7 @@ int CL_ReadFromServer (void)
 	int		ret;
 
 	cl.oldtime = cl.time;
-	cl.time += host_frametime;
+	cl.time += (double)host_frametime;
 
 	do
 	{
@@ -1042,6 +1052,8 @@ void CL_SendCmd (void)
 {
 	usercmd_t		cmd;
 	float		move_limit, move_speed;
+
+	CL_SavePending(false);
 
 	if (cls.state != ca_connected)
 		return;
@@ -1119,6 +1131,7 @@ void CL_PlayerColor(int player, int *red, int *green, int *blue)
 	*blue = palette[index][2];
 }
 
+
 /*
 =================
 CL_Init
@@ -1146,7 +1159,6 @@ void CL_Init (void)
 	Cvar_RegisterVariable (&cl_anglespeedkey);
 	Cvar_RegisterVariable (&cl_shownet);
 	Cvar_RegisterVariable (&cl_nolerp);
-	Cvar_RegisterVariable (&lookspring);
 	Cvar_RegisterVariable (&lookstrafe);
 	Cvar_RegisterVariable (&cl_rocket2grenade);
 	Cvar_RegisterVariable (&cl_deadbodyfilter);
@@ -1174,7 +1186,9 @@ void CL_Init (void)
 	Cvar_RegisterVariable (&cl_hitmarkers);
 	Cvar_RegisterVariable (&cl_colorblind);
 	Cvar_RegisterVariable (&cl_textopacity);
+	Cvar_RegisterVariable (&cl_equipmenthud);
 	Cvar_RegisterVariable (&cl_cinematic);
+	Cvar_RegisterVariable (&vid_ui_aspect);
 	Cvar_RegisterVariable (&vid_ultrawide_limiter);
 	Cvar_RegisterVariable (&cl_crosshairdot);
 	Cvar_RegisterVariable (&scr_serverstopwatch);

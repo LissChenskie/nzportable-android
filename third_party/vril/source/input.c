@@ -31,6 +31,9 @@ static double in_lightbar_muzzleflash_time;
 static byte in_lightbar_muzzleflash_color[3];
 #endif
 
+cvar_t in_auto_semiauto = {"in_auto_semiauto", "-1", true};
+cvar_t in_toggle_ads = {"in_toggle_ads", "-1", true};
+
 static float IN_Clamp(float value, float minimum, float maximum)
 {
 	if (value < minimum)
@@ -42,6 +45,16 @@ static float IN_Clamp(float value, float minimum, float maximum)
 
 void IN_SetActiveDevice(in_device_t device) { in_active_device = device; }
 in_device_t IN_GetActiveDevice(void) { return in_active_device; }
+
+qboolean IN_AutoSemiEnabled(void)
+{
+	return in_auto_semiauto.value < 0 ? in_active_device != IN_DEVICE_GAMEPAD : in_auto_semiauto.value != 0;
+}
+
+qboolean IN_ToggleADSEnabled(void)
+{
+	return in_toggle_ads.value < 0 ? in_active_device != IN_DEVICE_GAMEPAD : in_toggle_ads.value != 0;
+}
 
 qboolean IN_KeyMatchesDevice(int key, in_device_t device)
 {
@@ -59,6 +72,8 @@ qboolean IN_KeyMatchesActiveDevice(int key)
 
 void IN_Init(void)
 {
+	Cvar_RegisterVariable(&in_auto_semiauto);
+	Cvar_RegisterVariable(&in_toggle_ads);
 #ifdef PLATFORM_SUPPORTS_GYRO
 	Cvar_RegisterVariable(&in_gyro_mode);
 	Cvar_RegisterVariable(&in_gyro_sensitivity_x);

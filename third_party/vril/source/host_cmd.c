@@ -146,6 +146,7 @@ void Host_Notarget_f (void)
 		SV_ClientPrintf ("notarget ON\n");
 }
 
+
 qboolean noclip_anglehack;
 
 void Host_Noclip_f (void)
@@ -163,6 +164,8 @@ void Host_Noclip_f (void)
 	{
 		noclip_anglehack = true;
 		sv_player->v.movetype = MOVETYPE_NOCLIP;
+		sv_player->v.flags = (int)sv_player->v.flags & ~(FL_ONGROUND | FL_WATERJUMP);
+		sv_player->v.groundentity = 0;
 		SV_ClientPrintf ("noclip ON\n");
 	}
 	else
@@ -413,7 +416,7 @@ void Host_SavegameComment (char *text)
 #else
 	memcpy(text, cl.levelname, strlen(cl.levelname));
 #endif // PSP_VFPU
-	sprintf (kills,"kills:%3i/%3i", cl.stats[STAT_INSTA], cl.stats[STAT_ROUNDCHANGE]);
+	sprintf (kills,"kills:%3i/%3i", !!(cl.stats[STAT_POWERUP_ICONS] & PU_ICON_INSTAKILL), cl.stats[STAT_ROUNDCHANGE]);
 #ifdef PSP_VFPU
 	memcpy_vfpu(text+22, kills, strlen(kills));
 #else
@@ -682,7 +685,6 @@ malformed_save:
 }
 
 
-
 //============================================================================
 
 /*
@@ -734,7 +736,6 @@ void Host_Version_f (void)
 	Con_Printf ("Version %4.2f\n", VERSION);
 	Con_Printf ("Exe: "__TIME__" "__DATE__"\n");
 }
-
 
 
 void Host_Say(qboolean teamonly)
@@ -991,8 +992,6 @@ void Host_Spawn_f (void)
 		ent = host_client->edict;
 
 
-
-
 		memset (&ent->v, 0, progs->entityfields * 4);
 
 		ent->v.colormap = NUM_FOR_EDICT(ent);
@@ -1046,25 +1045,6 @@ void Host_Spawn_f (void)
 	}
 
 //
-// send some stats
-//
-	MSG_WriteByte (&host_client->message, svc_updatestat);
-	MSG_WriteByte (&host_client->message, STAT_ROUNDS);
-	MSG_WriteByte (&host_client->message, pr_global_struct->rounds);
-
-	MSG_WriteByte (&host_client->message, svc_updatestat);
-	MSG_WriteByte (&host_client->message, STAT_ROUNDCHANGE);
-	MSG_WriteByte (&host_client->message, pr_global_struct->rounds_change);
-
-	MSG_WriteByte (&host_client->message, svc_updatestat);
-	MSG_WriteByte (&host_client->message, STAT_X2);
-	MSG_WriteByte (&host_client->message, sv_player->v.x2_icon);
-
-	MSG_WriteByte (&host_client->message, svc_updatestat);
-	MSG_WriteByte (&host_client->message, STAT_INSTA);
-	MSG_WriteByte (&host_client->message, sv_player->v.insta_icon);
-
-//
 // send a fixangle
 // Never send a roll angle, because savegames can catch the server
 // in a state where it is expecting the client to correct the angle
@@ -1076,6 +1056,7 @@ void Host_Spawn_f (void)
 		MSG_WriteAngle (&host_client->message, ent->v.angles[i] );
 	MSG_WriteAngle (&host_client->message, 0 );
 
+	SV_WriteEquipmentStats(host_client, true);
 	SV_WriteClientdataToMessage (sv_player, &host_client->message);
 
 	MSG_WriteByte (&host_client->message, svc_signonnum);

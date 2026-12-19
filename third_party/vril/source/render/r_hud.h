@@ -28,6 +28,7 @@ void
 HUD_CenterPrint(char * str);
 void
 HUD_UsePrint(int index, int cost);
+void HUD_ParseInventory(void);
 void HUD_RegisterUsePrint(int index, const char *text, int red, int green, int blue);
 void
 HUD_PowerupToast(const char *text);

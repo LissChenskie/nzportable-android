@@ -57,6 +57,167 @@ kbutton_t	in_up, in_down;
 
 int			in_impulse;
 
+#define EQUIPMENT_COMBAT_BUTTONS (1 | 8 | 16 | 32 | 64 | 128 | MOVE_BUTTON_AIM | MOVE_BUTTON_TACTICAL)
+
+static kbutton_t in_tactical;
+static qboolean equipment_consumed[MAX_KEYS];
+
+static qboolean CL_EquipmentAvailable(void)
+{
+	int required = EQUIPMENT_SUPPORTED | EQUIPMENT_ALLOWED;
+	return key_dest == key_game && !cl.intermission && !cls.demoplayback &&
+		cl.stats[STAT_HEALTH] > 0 && CL_EquipmentSlots() > 0 &&
+		(cl.stats[STAT_EQUIPMENT] & required) == required;
+}
+
+int CL_EquipmentSlots(void)
+{
+	return bound(0, cl.stats[STAT_EQUIPMENT] >> 16, MAX_PLAYER_EQUIPMENT);
+}
+
+int CL_EquipmentSelectedSlot(void)
+{
+	return bound(0, (cl.stats[STAT_EQUIPMENT] >> 8) & 255, max(0, CL_EquipmentSlots() - 1));
+}
+
+int CL_EquipmentItem(int slot)
+{
+	if (slot < 0 || slot >= CL_EquipmentSlots())
+		return 0;
+	return cl.stats[STAT_EQUIPMENT_FIRST + slot] & 255;
+}
+
+int CL_EquipmentFind(int item)
+{
+	for (int i = 0; i < CL_EquipmentSlots(); i++)
+		if (CL_EquipmentItem(i) == item)
+			return i;
+	return -1;
+}
+
+qboolean CL_EquipmentOwned(int slot)
+{
+	return CL_EquipmentItem(slot) && ((cl.stats[STAT_EQUIPMENT_FIRST + slot] >> 8) & 255) > 0;
+}
+
+int CL_EquipmentCount(int slot)
+{
+	if (!CL_EquipmentOwned(slot))
+		return 0;
+	return ((cl.stats[STAT_EQUIPMENT_FIRST + slot] >> 8) & 255) - 1;
+}
+
+void CL_EquipmentToggle(void)
+{
+	if (cl.equipment_open) {
+		cl.equipment_open = false;
+		return;
+	}
+	if (!CL_EquipmentAvailable() ||
+		(in_attack.state & 1) || (in_grenade.state & 1) || (in_tactical.state & 1))
+		return;
+	cl.equipment_highlight = CL_EquipmentSelectedSlot();
+	cl.equipment_open = true;
+}
+
+qboolean CL_EquipmentCanSelect(int slot)
+{
+	return CL_EquipmentOwned(slot) &&
+		(CL_EquipmentCount(slot) > 0 || (cl.stats[STAT_EQUIPMENT] & EQUIPMENT_UNDERBARREL_ACTIVE));
+}
+
+void CL_EquipmentSelect(int slot)
+{
+	if (!cl.equipment_open || !CL_EquipmentAvailable() || !CL_EquipmentCanSelect(slot))
+		return;
+	in_impulse = EQUIPMENT_SELECT_IMPULSE + slot;
+	cl.equipment_open = false;
+	cl.equipment_name_until = Sys_FloatTime() + 2;
+}
+
+static int CL_EquipmentGridMove(int slot, int dx, int dy)
+{
+	int column = slot % EQUIPMENT_GRID_COLUMNS + dx;
+	int row = slot / EQUIPMENT_GRID_COLUMNS + dy;
+	int next = row * EQUIPMENT_GRID_COLUMNS + column;
+
+	if (column < 0 || column >= EQUIPMENT_GRID_COLUMNS ||
+		row < 0 || row >= EQUIPMENT_GRID_ROWS || next >= CL_EquipmentSlots())
+		return slot;
+
+	return next;
+}
+
+qboolean CL_EquipmentKey(int key, qboolean down)
+{
+	const char *binding;
+	int dx = 0, dy = 0;
+	if (!down) {
+		equipment_consumed[key] = false;
+		return false;
+	}
+	if (equipment_consumed[key])
+		return true;
+	if (!cl.equipment_open)
+		return false;
+	if (!CL_EquipmentAvailable()) {
+		cl.equipment_open = false;
+		return false;
+	}
+	binding = keybindings[key] ? keybindings[key] : "";
+	if (!strcmp(binding, "+aim") || (holdbindings[key] && !strcmp(holdbindings[key], "+aim"))) {
+		cl.equipment_open = false;
+		cl.equipment_block_buttons &= ~MOVE_BUTTON_AIM;
+		return false;
+	}
+	switch (key) {
+	case K_LEFTARROW: case K_DPAD_LEFT:
+		dx = -1;
+		break;
+	case K_RIGHTARROW: case K_DPAD_RIGHT:
+		dx = 1;
+		break;
+	case K_UPARROW: case K_DPAD_UP:
+		dy = -1;
+		break;
+	case K_DOWNARROW: case K_DPAD_DOWN:
+		dy = 1;
+		break;
+	}
+
+	if (dx || dy) {
+		cl.equipment_highlight = CL_EquipmentGridMove(cl.equipment_highlight, dx, dy);
+	} else if (key == K_ESCAPE || key == K_START || key == K_SELECT || !strcmp(binding, "+use") ||
+		(holdbindings[key] && !strcmp(holdbindings[key], "+use")) ||
+		!strcmp(binding, "equipment")) {
+		cl.equipment_open = false;
+	} else if (!strcmp(binding, "+attack") || key == K_ENTER) {
+		CL_EquipmentSelect(cl.equipment_highlight);
+	} else if (strcmp(binding, "+grenade") && strcmp(binding, "+tactical") && strcmp(binding, "+reload") &&
+		strcmp(binding, "+switch") && strcmp(binding, "+knife")) {
+		return false; // Includes PSP face-button movement and analog movement elsewhere.
+	}
+	equipment_consumed[key] = true;
+	return true;
+}
+
+void CL_EquipmentReset(void)
+{
+	cl.equipment_open = false;
+	cl.equipment_block_buttons = 0;
+	memset(equipment_consumed, 0, sizeof(equipment_consumed));
+}
+
+static int CL_EquipmentFilterButtons(int bits)
+{
+	if (cl.equipment_open && !CL_EquipmentAvailable())
+		cl.equipment_open = false;
+	cl.equipment_block_buttons &= bits;
+	if (cl.equipment_open)
+		cl.equipment_block_buttons |= bits & EQUIPMENT_COMBAT_BUTTONS;
+	return bits & ~cl.equipment_block_buttons;
+}
+
 cvar_t cl_meleedive = {"cl_meleedive", "1", true};
 
 void KeyDown (kbutton_t *b)
@@ -126,12 +287,6 @@ void IN_KLookUp (void) {KeyUp(&in_klook);}
 void IN_VLockDown (void) {KeyDown(&in_vlock);}
 void IN_VLockUp (void) {KeyUp(&in_vlock);}
 #endif
-/*void IN_MLookDown (void) {KeyDown(&in_mlook);}
-void IN_MLookUp (void){
-KeyUp(&in_mlook);
-if ( !(in_mlook.state&1) &&  lookspring.value)
-	V_StartPitchDrift();
-} Heffo - mlook cvar*/
 void IN_UpDown(void) {KeyDown(&in_up);}
 void IN_UpUp(void) {KeyUp(&in_up);}
 void IN_DownDown(void) {KeyDown(&in_down);}
@@ -196,6 +351,8 @@ void IN_JumpDown (void) {KeyDown(&in_jump);}
 void IN_JumpUp (void) {KeyUp(&in_jump);}
 void IN_GrenadeDown (void) {KeyDown(&in_grenade);}
 void IN_GrenadeUp (void) {KeyUp(&in_grenade);}
+void IN_TacticalDown(void) {KeyDown(&in_tactical);}
+void IN_TacticalUp(void) {KeyUp(&in_tactical);}
 void IN_SwitchDown (void) {KeyDown(&in_switch);}
 void IN_SwitchUp (void) {KeyUp(&in_switch);}
 void IN_ReloadDown (void) {KeyDown(&in_reload);}
@@ -260,8 +417,6 @@ float CL_KeyState (kbutton_t *key)
 
 	return val;
 }
-
-
 
 
 //==========================================================================
@@ -332,11 +487,14 @@ void CL_AdjustAngles (void)
 	{
 		cl.viewangles[YAW] -= speed*cl_yawspeed.value*CL_KeyState (&in_right) * cl_sensitivity;
 		cl.viewangles[YAW] += speed*cl_yawspeed.value*CL_KeyState (&in_left) * cl_sensitivity;
-		cl.viewangles[YAW] = anglemod(cl.viewangles[YAW]);
+		if (cl.viewangles[YAW] < 0.0f || cl.viewangles[YAW] >= 360.0f) {
+			cl.viewangles[YAW] = fmodf(cl.viewangles[YAW], 360.0f);
+			if (cl.viewangles[YAW] < 0.0f)
+				cl.viewangles[YAW] += 360.0f;
+		}
 	}
 	if (in_klook.state & 1)
 	{
-		V_StopPitchDrift ();
 		cl.viewangles[PITCH] -= speed*cl_pitchspeed.value * CL_KeyState (&in_forward);
 		cl.viewangles[PITCH] += speed*cl_pitchspeed.value * CL_KeyState (&in_back);
 	}
@@ -346,9 +504,6 @@ void CL_AdjustAngles (void)
 
 	cl.viewangles[PITCH] -= speed*cl_pitchspeed.value * up;
 	cl.viewangles[PITCH] += speed*cl_pitchspeed.value * down;
-
-	if (up || down)
-		V_StopPitchDrift ();
 
 	if (cl.viewangles[PITCH] > 80)
 		cl.viewangles[PITCH] = 80;
@@ -689,6 +844,10 @@ void CL_SendMove (usercmd_t *cmd)
 		bits |= 8;
 	in_grenade.state &= ~2;
 
+	if (in_tactical.state & 3)
+		bits |= MOVE_BUTTON_TACTICAL;
+	in_tactical.state &= ~2;
+
 	if (in_switch.state & 3)
 		bits |= 16;
 	in_switch.state &= ~2;
@@ -706,7 +865,7 @@ void CL_SendMove (usercmd_t *cmd)
 	in_use.state &= ~2;
 	
 	if (in_aim.state & 3)
-		bits |= 256;
+		bits |= MOVE_BUTTON_AIM;
 	in_aim.state &= ~2; 
 
 	if (cl_meleedive.value)
@@ -715,6 +874,16 @@ void CL_SendMove (usercmd_t *cmd)
 	// Tell QuakeC when the client is using keyboard/mouse input.
 	if (IN_PlatformHasMouse() && IN_GetActiveDevice() == IN_DEVICE_KEYBOARD_MOUSE)
 		bits |= 1024;
+
+	bits = CL_EquipmentFilterButtons(bits);
+	if (IN_AutoSemiEnabled())
+		bits |= MOVE_OPTION_AUTO_SEMI;
+	if (IN_ToggleADSEnabled())
+		bits |= MOVE_OPTION_TOGGLE_ADS;
+#ifdef PLATFORM_SUPPORTS_TOUCH
+	if (Touch_ADSFireInput() && (bits & MOVE_BUTTON_AIM))
+		bits |= MOVE_BUTTON_AIM_HOLD;
+#endif
 
     MSG_WriteLong (&buf, bits);
 
@@ -782,6 +951,8 @@ void CL_InitInput (void)
 	Cmd_AddCommand ("-jump", IN_JumpUp);
 	Cmd_AddCommand ("+grenade", IN_GrenadeDown);
 	Cmd_AddCommand ("-grenade", IN_GrenadeUp);
+	Cmd_AddCommand ("+tactical", IN_TacticalDown);
+	Cmd_AddCommand ("-tactical", IN_TacticalUp);
 	Cmd_AddCommand ("+switch", IN_SwitchDown);
 	Cmd_AddCommand ("-switch", IN_SwitchUp);
 	Cmd_AddCommand ("+reload", IN_ReloadDown);
@@ -791,6 +962,7 @@ void CL_InitInput (void)
 	Cmd_AddCommand ("+aim", IN_AimDown);
 	Cmd_AddCommand ("-aim", IN_AimUp);
 	Cmd_AddCommand ("impulse", IN_Impulse);
+	Cmd_AddCommand ("equipment", CL_EquipmentToggle);
 	Cmd_AddCommand ("+klook", IN_KLookDown);
 	Cmd_AddCommand ("-klook", IN_KLookUp);
 #ifdef __WII__

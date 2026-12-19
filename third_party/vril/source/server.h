@@ -103,6 +103,7 @@ typedef struct client_s
 	float			spawn_parms[NUM_SPAWN_PARMS];
 
 // client known data for deltas
+	int				old_equipment_hud[MAX_PLAYER_EQUIPMENT];
 	int				old_points;
 	int				old_kills;
 	int				old_headshots;
@@ -218,7 +219,6 @@ void SV_ClearDatagram (void);
 
 int SV_ModelIndex (char *name);
 
-void SV_SetIdealPitch (void);
 
 void SV_AddUpdates (void);
 
@@ -233,6 +233,7 @@ void SV_Physics (void);
 qboolean SV_CheckBottom (edict_t *ent);
 qboolean SV_movestep (edict_t *ent, vec3_t move, qboolean relink);
 
+void SV_WriteEquipmentStats(client_t *client, qboolean force);
 void SV_WriteClientdataToMessage (edict_t *ent, sizebuf_t *msg);
 
 void SV_MoveToGoal (void);

@@ -23,6 +23,39 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include <stdint.h>
 
+/*
+ * Copy src to string dst of size siz.  At most siz-1 characters
+ * will be copied.  Always NUL terminates (unless siz == 0).
+ * Returns strlen(src); if retval >= siz, truncation occurred.
+ */
+
+size_t
+Q_strlcpy (char *dst, const char *src, size_t siz)
+{
+	char *d = dst;
+	const char *s = src;
+	size_t n = siz;
+
+	/* Copy as many bytes as will fit */
+	if (n != 0) {
+		while (--n != 0) {
+			if ((*d++ = *s++) == '\0')
+				break;
+		}
+	}
+
+	/* Not enough room in dst, add NUL and traverse rest of src */
+	if (n == 0) {
+		if (siz != 0)
+			*d = '\0';		/* NUL-terminate dst */
+		while (*s++)
+			;
+	}
+
+	return(s - src - 1);	/* count does not include NUL */
+}
+
+
 dprograms_t		*progs;
 dfunction_t		*pr_functions;
 dstatement_t	*pr_statements;
@@ -73,20 +106,22 @@ cvar_t	saved3 = {"saved3", "0", true};
 cvar_t	saved4 = {"saved4", "0", true};
 
 #define	MAX_FIELD_LEN	64
-#define GEFV_CACHESIZE	2
+#define GEFV_CACHESIZE	8
 
 typedef struct {
 	ddef_t	*pcache;
 	char	field[MAX_FIELD_LEN];
 } gefv_cache;
 
-static gefv_cache	gefvCache[GEFV_CACHESIZE] = {{NULL, ""}, {NULL, ""}};
+static gefv_cache	gefvCache[GEFV_CACHESIZE];
 
 // evaluation shortcuts
 int	eval_gravity;
 int eval_idealpitch, eval_pitch_speed;
 int eval_path_direct_retry_time;
 int eval_is_using_mouse;
+int eval_auto_semiauto, eval_toggle_ads, eval_aim_hold;
+int eval_equipment_hud[MAX_PLAYER_EQUIPMENT];
 
 // Half_life modes. Crow_bar
 int	eval_renderamt, eval_rendermode, eval_rendercolor;
@@ -108,6 +143,11 @@ void FindEdictFieldOffsets (void)
 	eval_gravity = FindFieldOffset ("gravity");
 	eval_path_direct_retry_time = FindFieldOffset ("path_direct_retry_time");
 	eval_is_using_mouse = FindFieldOffset ("is_using_mouse");
+	eval_auto_semiauto = FindFieldOffset ("auto_semiauto");
+	eval_toggle_ads = FindFieldOffset ("toggle_ads");
+	eval_aim_hold = FindFieldOffset ("aim_hold");
+	for (int i = 0; i < MAX_PLAYER_EQUIPMENT; i++)
+		eval_equipment_hud[i] = FindFieldOffset(va("equipment_hud[%d]", i));
 
     eval_idealpitch = FindFieldOffset ("idealpitch");
 	eval_pitch_speed = FindFieldOffset ("pitch_speed");
@@ -329,42 +369,27 @@ qboolean PR_ParseClientCommand (edict_t *client, char *text)
 	return handled;
 }
 
-/*
-eval_t *GetEdictFieldValue(edict_t *ed, char *field)
-{
-	ddef_t			*def = NULL;
-	int				i;
-	static int		rep = 0;
-
-	for (i=0 ; i<GEFV_CACHESIZE ; i++)
-	{
-		if (!strcmp(field, gefvCache[i].field))
-		{
-			def = gefvCache[i].pcache;
-			goto Done;
-		}
-	}
-
-	def = ED_FindField (field);
-
-	if (strlen(field) < MAX_FIELD_LEN)
-	{
-		gefvCache[rep].pcache = def;
-		strcpy (gefvCache[rep].field, field);
-		rep ^= 1;
-	}
-
-Done:
-	if (!def)
-		return NULL;
-
-	return (eval_t *)((char *)&ed->v + def->ofs*4);
-}
-*/
-
 float PR_GetEdictFloat (edict_t *ed, const char *field)
 {
-	ddef_t *def = ED_FindField((char *)field);
+	ddef_t *def;
+	static int next;
+	int i;
+
+	for (i = 0; i < GEFV_CACHESIZE; i++)
+		if (gefvCache[i].field[0] && !strcmp(field, gefvCache[i].field))
+			break;
+	if (i < GEFV_CACHESIZE)
+		def = gefvCache[i].pcache;
+	else
+	{
+		def = ED_FindField((char *)field);
+		if (field[0] && strlen(field) < MAX_FIELD_LEN)
+		{
+			gefvCache[next].pcache = def;
+			strcpy(gefvCache[next].field, field);
+			next = (next + 1) % GEFV_CACHESIZE;
+		}
+	}
 	if (!def)
 		return 0;
 	return ((eval_t *)((byte *)&ed->v + def->ofs * 4))->_float;
@@ -742,38 +767,6 @@ void ED_WriteGlobals (FILE *f)
 		fprintf (f,"\"%s\"\n", PR_UglyValueString(type, (eval_t *)&pr_globals[def->ofs]));
 	}
 	fprintf (f,"}\n");
-}
-
-/*
- * Copy src to string dst of size siz.  At most siz-1 characters
- * will be copied.  Always NUL terminates (unless siz == 0).
- * Returns strlen(src); if retval >= siz, truncation occurred.
- */
-
-size_t
-Q_strlcpy (char *dst, const char *src, size_t siz)
-{
-	char *d = dst;
-	const char *s = src;
-	size_t n = siz;
-
-	/* Copy as many bytes as will fit */
-	if (n != 0) {
-		while (--n != 0) {
-			if ((*d++ = *s++) == '\0')
-				break;
-		}
-	}
-
-	/* Not enough room in dst, add NUL and traverse rest of src */
-	if (n == 0) {
-		if (siz != 0)
-			*d = '\0';		/* NUL-terminate dst */
-		while (*s++)
-			;
-	}
-
-	return(s - src - 1);	/* count does not include NUL */
 }
 
 /*
@@ -1502,8 +1495,7 @@ void PR_Init (void)
 }
 
 
-
-inline edict_t *EDICT_NUM(int n)
+edict_t *EDICT_NUM(int n)
 {
 	if (n < 0 || n >= sv.max_edicts)
 		Sys_Error ("bad number %i", n);
@@ -1614,4 +1606,3 @@ int PR_SetString(char *s)
     }
 	return (int)offset;
 }
-

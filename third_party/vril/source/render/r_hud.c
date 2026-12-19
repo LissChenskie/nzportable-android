@@ -1957,10 +1957,10 @@ HUD_Powerups(void)
     if (perk_orientation == HUD_PERK_ORI_CW || perk_orientation == HUD_PERK_ORI_BO3)
         y -= (10 * vid.scale);
 
-    if (cl.stats[STAT_X2])
+    if ((cl.stats[STAT_POWERUP_ICONS] & PU_ICON_DOUBLEPOINTS))
         count++;
 
-    if (cl.stats[STAT_INSTA])
+    if ((cl.stats[STAT_POWERUP_ICONS] & PU_ICON_INSTAKILL))
         count++;
 
     // both are avail draw fixed order
@@ -1968,9 +1968,9 @@ HUD_Powerups(void)
         Draw_StretchPic((vid.width / 2.0f) - (27 * vid.scale), y, x2pic, scale, scale);
         Draw_StretchPic((vid.width / 2.0f) + (3 * vid.scale), y, instapic, scale, scale);
     } else {
-        if (cl.stats[STAT_X2])
+        if ((cl.stats[STAT_POWERUP_ICONS] & PU_ICON_DOUBLEPOINTS))
             Draw_StretchPic((vid.width / 2.0f) - (13 * vid.scale), y, x2pic, scale, scale);
-        if (cl.stats[STAT_INSTA])
+        if ((cl.stats[STAT_POWERUP_ICONS] & PU_ICON_INSTAKILL))
             Draw_StretchPic((vid.width / 2.0f) - (13 * vid.scale), y, instapic, scale, scale);
     }
 }
@@ -2834,3 +2834,49 @@ HUD_Draw(void)
         HUD_Screenflash();
 } /* HUD_Draw */
 
+/*
+ * Inventory (protocol 20, svc_inventory). The Android HUD does not draw the
+ * inventory panel yet; the message is parsed and stored so the stream stays in sync.
+ */
+#define HUD_INVENTORY_LAYERS 128
+
+typedef struct {
+    int entry, slot, flags, state, carrier;
+    char category[48], title[48], icon[64], installed_icon[64];
+} hud_inventory_layer_t;
+
+static hud_inventory_layer_t inventory_layers[HUD_INVENTORY_LAYERS];
+static int inventory_count, inventory_popup;
+static double inventory_popup_until;
+
+void HUD_ParseInventory(void)
+{
+    int command = MSG_ReadByte();
+    int index = MSG_ReadByte();
+    hud_inventory_layer_t *layer;
+
+    if (index < 0 || index >= HUD_INVENTORY_LAYERS || command < INVENTORY_MSG_LAYOUT || command > INVENTORY_MSG_POPUP)
+        Host_Error("Invalid inventory message");
+    if (command == INVENTORY_MSG_POPUP) {
+        inventory_popup = index;
+        inventory_popup_until = cl.time + 3;
+        return;
+    }
+
+    layer = &inventory_layers[index];
+    if (command == INVENTORY_MSG_LAYOUT) {
+        layer->entry = MSG_ReadByte();
+        layer->slot = MSG_ReadByte();
+        layer->flags = MSG_ReadByte();
+        if (layer->entry < 0 || layer->entry >= HUD_INVENTORY_LAYERS || layer->slot < 0 || layer->slot >= 12)
+            Host_Error("Invalid inventory layout");
+        Q_strncpyz(layer->category, MSG_ReadString(), sizeof(layer->category));
+        Q_strncpyz(layer->title, MSG_ReadString(), sizeof(layer->title));
+        Q_strncpyz(layer->icon, MSG_ReadString(), sizeof(layer->icon));
+        Q_strncpyz(layer->installed_icon, MSG_ReadString(), sizeof(layer->installed_icon));
+        if (index >= inventory_count)
+            inventory_count = index + 1;
+    }
+    layer->state = MSG_ReadByte();
+    layer->carrier = MSG_ReadShort();
+}
