@@ -145,6 +145,7 @@ typedef struct client_s
 #define	SOLID_SLIDEBOX			3		// touch on edge, but not an onground
 #define	SOLID_BSP				4		// bsp clip, touch on edge, block
 #define	SOLID_CORPSE			5		// traceable and walkthrought
+#define	SOLID_TRACE				6		// point traces only
 
 // edict->deadflag values
 #define	DEAD_NO					0
