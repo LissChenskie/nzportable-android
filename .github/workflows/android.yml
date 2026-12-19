@@ -59,12 +59,21 @@ jobs:
           NZP_KEY_ALIAS: ${{ secrets.NZP_KEY_ALIAS }}
         run: |
           set -euo pipefail
+          mkdir -p build
           if [ -n "${NZP_KEYSTORE_B64:-}" ]; then
             mkdir -p build
             printf '%s' "$NZP_KEYSTORE_B64" | base64 -d > build/release.keystore
             export NZP_KEYSTORE="$PWD/build/release.keystore"
           fi
-          python3 scripts/build_apk.py --abi ${{ matrix.abi }}
+          set +e
+          python3 scripts/build_apk.py --abi ${{ matrix.abi }} 2>&1 | tee build/apk-build.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            grep -nE "error:|undefined (reference|symbol)|FAILED|Error " build/apk-build.log | head -15 | cut -c1-300 | while IFS= read -r line; do echo "::error::$line"; done
+            tail -n 12 build/apk-build.log | cut -c1-300 | while IFS= read -r line; do echo "::warning::$line"; done
+            exit "$status"
+          fi
+          set -e
           rm -f build/release.keystore
       - uses: actions/upload-artifact@v4
         with:

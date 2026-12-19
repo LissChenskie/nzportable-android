@@ -22,9 +22,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define VID_CBITS	6
 #define VID_GRADES	(1 << VID_CBITS)
 
-#define VID_RENDER_SCALE_MIN 5
-#define VID_RENDER_SCALE_MAX 200
-
 // Factor by which to set UI scale (vid.height/240)
 #define	STD_UI_HEIGHT 240
 
@@ -47,7 +44,7 @@ typedef struct
 	unsigned		width;		
 	unsigned		height;
 	float			aspect;		// width / height -- < 0 is taller than wide
-	float			scale; 		// ui scale (vid.height/240)
+	int				scale; 		// ui scale (vid.height/240)
 	int				numpages;
 	int				recalc_refdef;	// if true, recalc vid-based stuff
 	pixel_t			*conbuffer;
@@ -58,7 +55,6 @@ typedef struct
 	int				maxwarpheight;
 	pixel_t			*direct;		// direct drawing to framebuffer, if not
 									//  NULL
-	float           vsync_rate;     // Hz of the last blocking presentation; consumed by the frame limiter
 } viddef_t;
 
 extern	viddef_t	vid;				// global video state
